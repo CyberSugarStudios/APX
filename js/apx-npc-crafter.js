@@ -1546,7 +1546,7 @@ function ncExoStepHtml(c, heading) {
     let esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     let energy = window.APXDamage && window.APXDamage.ENERGY ? (typeof window.APXDamage.ENERGY === 'function' ? window.APXDamage.ENERGY() : window.APXDamage.ENERGY) : ['Fire', 'Cold', 'Electric', 'Acid', 'Poison', 'Sonic', 'Radiation', 'Force', 'Psychic'];
     let html = heading('Exo-Suit') + `<div class="bg-slate-900 border ${x ? 'border-fuchsia-600' : 'border-slate-700'} rounded p-2">
-        <div class="text-[10px] text-slate-500 leading-tight mb-1">A suit it wears into battle (Rulebook Chapter 11), priced in TP by what it does. It can't wear a helmet in one. A Critical Hit (which becomes a normal hit) or one hit over its Wound Threshold overloads it until a System Reboot (6 AP, on its tracker card); another Critical Hit while it's overloaded damages it until it's repaired.${allowed ? '' : ' <span class="text-amber-400">Exo-Suits are off in this world\'s settings: it keeps the one it has.</span>'}</div>
+        <div class="text-[10px] text-slate-500 leading-tight mb-1">A suit it wears into battle (Rulebook Chapter 11), priced in TP by what it does. It can't wear a helmet in one. One hit over its Wound Threshold overloads it until a System Reboot (6 AP, on its tracker card); a Critical Hit alone doesn't, and one over its WT becomes a normal hit. Another hit over its WT while it's overloaded damages it until it's repaired.${allowed ? '' : ' <span class="text-amber-400">Exo-Suits are off in this world\'s settings: it keeps the one it has.</span>'}</div>
         <select onchange="window.ncSetExoFrame(this.value)" class="bg-slate-800 text-xs w-full mb-1">
             <option value="">No Exo-Suit</option>
             ${Object.keys(E.frames).map(k => `<option value="${k}" ${x && x.frame === k ? 'selected' : ''} ${!allowed && !(x && x.frame === k) ? 'disabled' : ''}>${E.frames[k].name} [${E.frames[k].npcTp || 0} TP]</option>`).join('')}
@@ -2100,8 +2100,15 @@ function buildStatBlockHtml(sb, editable) {
     let armorDis = o => sb.armorStrShort && (o.type === 'check' || o.type === 'save') && !o.disSources ? { disSources: ['Armor (STR requirement not met)'] } : {};
     let R = o => window.APXDice ? ` data-apx-roll='${window.APXDice.attr(Object.assign({ who: sb.name, perks: false, gambleAllowed: false }, compFlags, o, armorDis(o)))}' title="Click to roll"` : '';
     // What a hit with this weapon can do (Crushing, Stunning, Flurry…): read by the GM's tracker
-    let hitOf = w => ({ weapon: w.name, props: w.props || [], range: w.range || null, die: (String(w.dmgText || w.dmg || '').match(/\d*d(\d+)/) || [0, 6])[1] ? '1d' + (String(w.dmgText || w.dmg || '').match(/\d*d(\d+)/) || [0, 6])[1] : '1d6',
-        strMod: sb.mods.STR || 0, intMod: sb.mods.INT || 0, elec: w.elemental === 'Electric', dmgType: w.typeText || w.dmgType || '', tier: sb.tier || 0, ammo: w.ammo || null });
+    // Aim (GM Tools): a ranged weapon's toggle; on, its attacks cost +2 AP and add its PER to hit and damage
+    let aimOk = !!window.gmOpenSbActions && !(sb._isCompanion && editable);
+    let aimKey = w => (String(sb._initId || sb._npcId || sb.name || '') + '|' + (w.name || '')).replace(/["'\\<>&`]/g, '');
+    let aimData = (w, ranged) => aimOk && ranged ? { aimKey: aimKey(w), aimPer: sb.mods.PER || 0 } : {};
+    let aimBox = (w, ranged) => {
+        if (!aimOk || !ranged) return '';
+        let k = aimKey(w), on = !!(window._npcAim && window._npcAim[k]), per = sb.mods.PER || 0;
+        return ` <label data-npc-aim class="inline-flex items-center gap-0.5 cursor-pointer align-middle" title="Aim (2 AP): its attacks with this weapon add its PER (${per >= 0 ? '+' : ''}${per}) to the attack and damage roll and cost 2 AP more. Stays on until you untick it."><input type="checkbox" ${on ? 'checked' : ''} onchange="window.npcToggleAim('${k}', this.checked)" class="w-3 h-3"><span class="text-[9px] font-bold ${on ? 'text-amber-400' : 'text-slate-500'}">Aim (+PER)</span></label>`;
+    };
     return `<div class="apx-dice-scope" data-roll-who="${esc(sb.name)}" data-sb-npc="${sb._npcId || ''}" data-sb-init="${sb._initId || ''}">
         <div class="grid grid-cols-5 gap-2 mb-3 bg-slate-900 border border-purple-800/50 rounded-lg p-2">
             <div class="text-center"><div class="text-[9px] text-slate-500 uppercase font-bold">Tier</div><div class="text-lg font-black text-white">${sb.tier}</div></div>
@@ -2125,7 +2132,7 @@ function buildStatBlockHtml(sb, editable) {
         <div class="bg-slate-900 border border-slate-700 rounded p-2 mb-2">
             <div class="text-[10px] font-black text-amber-400 uppercase mb-1">Innate Attacks <span class="text-slate-500 normal-case font-bold">(always trained, 3 AP each)</span></div>
             ${innate.length ? innate.map(w => `
-                <div class="text-xs text-slate-200 ${innate.length > 1 ? 'mb-1' : ''}" data-roll-label="${esc(w.name)} damage"><span class="font-bold text-slate-200">${esc(w.name)}:</span> <span class="apxd-atk"${R({ type: 'attack', label: w.name, bonus: w.attackBonus, dice: w.dmgText, dmgType: w.typeText, npcId: sb._npcId || null, initId: sb._initId || null, apCost: 3, disSources: sb.armorStrShort ? ['Armor (STR requirement not met)'] : undefined, flurry: (w.propNames || []).some(p => /flurry/i.test(p)) || undefined, hit: hitOf(w) })}>+${w.attackBonus} to hit</span>, ${w.dmgText} ${esc(w.typeText)}, Range ${w.range} sq</div>
+                <div class="text-xs text-slate-200 ${innate.length > 1 ? 'mb-1' : ''}" data-roll-label="${esc(w.name)} damage"><span class="font-bold text-slate-200">${esc(w.name)}:</span> <span class="apxd-atk"${R(Object.assign(window.apxSbAtkObj(sb, w, true), aimData(w, w.range >= 3)))}>+${w.attackBonus} to hit</span>, ${w.dmgText} ${esc(w.typeText)}, Range ${w.range} sq${aimBox(w, w.range >= 3)}</div>
                 ${w.propNames.length ? `<div class="text-[10px] text-slate-500 -mt-0.5 mb-1">${w.propNames.map(esc).join(', ')}</div>` : ''}`).join('')
               : '<div class="text-[10px] text-slate-600">No innate weapons</div>'}
         </div>
@@ -2139,7 +2146,7 @@ function buildStatBlockHtml(sb, editable) {
                 let propLine = (w.props || []).length ? `<div class="text-[10px] text-slate-500 -mt-0.5 mb-1">${(w.props || []).map(k => { let d = (typeof WEAPON_PROPERTIES !== 'undefined' ? WEAPON_PROPERTIES : []).find(p => p.key === k); return esc(d ? d.name.replace(/\s*\(.*\)$/, '') : k); }).join(', ')}${w.elemental ? ' · ' + esc(w.elemental) : ''}</div>` : '';
                 return `<div class="text-xs ${blocked ? 'text-slate-500' : 'text-slate-200'}" data-roll-label="${esc(w.name)} damage">${esc(w.name)}${handTag}: ${blocked
                     ? `<span data-no-roll title="Needs ${w.hands} free hands. Stow the shield to use it.">+${w.atk} to hit, ${w.dmg} damage</span>, ${w.ap} AP${w.range ? `, Range ${esc(String(w.range))} sq` : ''} <span class="text-[10px] text-amber-500/80">(needs ${w.hands} free hands)</span>`
-                    : `<span class="apxd-atk"${R({ type: 'attack', label: w.name, bonus: w.atk, dice: String(w.dmg), critMult: w.critMult || 2, disSources: sb.armorStrShort ? ['Armor (STR requirement not met)'] : undefined, npcId: sb._npcId || null, initId: sb._initId || null, apCost: parseInt(w.ap) || 3, flurry: w.flurry || undefined, ranged: w.category === 'ranged' || undefined, dmgType: w.dmgType || undefined, hit: hitOf(w) })}>+${w.atk} to hit</span>, ${w.dmg} damage, ${w.ap} AP${w.range ? `, Range ${esc(String(w.range))} sq` : ''} <span class="text-[10px] text-slate-500">(${w.typeLabel})</span>`}</div>${propLine}`;
+                    : `<span class="apxd-atk"${R(Object.assign(window.apxSbAtkObj(sb, w, false), aimData(w, w.category === 'ranged')))}>+${w.atk} to hit</span>, ${w.dmg} damage, ${w.ap} AP${w.range ? `, Range ${esc(String(w.range))} sq` : ''} <span class="text-[10px] text-slate-500">(${w.typeLabel})</span>${aimBox(w, w.category === 'ranged')}`}</div>${propLine}`;
             }).join('') : ''}
             ${sb.equippedArmorName ? `<div class="text-xs text-slate-200 mt-1">Armor: ${esc(sb.equippedArmorName)} <span class="text-[10px] text-slate-400">(${sb.armorClass}, ${sb.armorWt} lb worn, STR ${sb.armorReqStr} needed)</span>${sb.armorStrShort ? ' <span class="text-[10px] text-red-400 font-bold">STR not met: no AGI to AC, -2 Speed, Disadvantage on all d20 rolls, no Concentration</span>' : ''}</div>` : ''}
             ${sb.hasShield ? `<div class="text-xs text-slate-200 mt-1 flex items-center gap-2">Shield (+2 AC/DR/ER, 1 hand): <b class="${sb.shieldOn ? 'text-emerald-400' : 'text-slate-500'}">${sb.shieldOn ? 'held' : 'stowed'}</b>
@@ -3170,4 +3177,27 @@ window.openSummonCrafter = function(opts) {
     for (let i = 1; i <= 8; i++) { let el = document.getElementById(`ncStep${i}`); if (el) el.classList.toggle('active', i === 1); }
     ncRenderAll();
     window.openModal('npcCrafterModal');
+};
+
+// An NPC weapon's Aim toggle (GM Tools stat blocks): remembered for this session, per creature and weapon
+window._npcAim = window._npcAim || {};
+window.npcToggleAim = function(key, on) {
+    if (on) window._npcAim[key] = true; else delete window._npcAim[key];
+    document.querySelectorAll('[data-npc-aim] input').forEach(i => { let sp = i.nextElementSibling; if (sp) sp.className = 'text-[9px] font-bold ' + (i.checked ? 'text-amber-400' : 'text-slate-500'); });
+};
+
+// A stat block's attack roll (an innate attack, or a weapon it wields), the same wherever it's rolled from:
+// the stat block's own buttons and a Loyal Companion's rows in its owner's Attacks table. It names the
+// creature (so its AP is spent and the GM's tracker applies the hit to the right attacker) and what a
+// hit with it can do (Crushing, Stunning, Flurry, its ammo…).
+window.apxSbAtkObj = function(sb, w, innate) {
+    let flags = sb._isCompanion ? { omen: true, companion: true, compOwner: sb._compOwner || null } : { npcId: sb._npcId || undefined, initId: sb._initId || undefined };
+    let die = (String(w.dmgText || w.dmg || '').match(/\d*d(\d+)/) || [0, 6])[1];
+    let hit = { weapon: w.name, props: w.props || [], range: w.range || null, die: die ? '1d' + die : '1d6',
+        strMod: (sb.mods || {}).STR || 0, intMod: (sb.mods || {}).INT || 0, elec: w.elemental === 'Electric', dmgType: w.typeText || w.dmgType || '', tier: sb.tier || 0, ammo: w.ammo || null };
+    let dis = sb.armorStrShort ? ['Armor (STR requirement not met)'] : undefined;
+    let o = innate
+        ? { type: 'attack', label: w.name, bonus: w.attackBonus, dice: w.dmgText, dmgType: w.typeText, npcId: sb._npcId || null, initId: sb._initId || null, apCost: 3, disSources: dis, flurry: (w.propNames || []).some(p => /flurry/i.test(p)) || undefined, hit }
+        : { type: 'attack', label: w.name, bonus: w.atk, dice: String(w.dmg), critMult: w.critMult || 2, disSources: dis, npcId: sb._npcId || null, initId: sb._initId || null, apCost: parseInt(w.ap) || 3, flurry: w.flurry || undefined, ranged: w.category === 'ranged' || undefined, dmgType: w.dmgType || undefined, hit };
+    return Object.assign({ who: sb.name, perks: false, gambleAllowed: false }, flags, o);
 };

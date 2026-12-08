@@ -216,6 +216,7 @@
 
             let html = '';
             PERKS_DB.filter(p => filter === 'ALL' || p.attr === filter)
+                .filter(p => !p.retired)
                 .filter(p => !search || p.name.toLowerCase().includes(search) || p.baseDesc.toLowerCase().includes(search))
                 .filter(p => {
                     // Owned: perks you have that can still be upgraded (maxed ones are hidden; unmet

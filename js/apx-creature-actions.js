@@ -230,7 +230,7 @@
         // Who it grapples, pins or knocks Prone (the GM's tracker: a player's sheet gets the Condition too)
         let target = null, shoveProne = false;
         if (won && a.grab && ctx.pickTarget) {
-            target = a.grab === 'pin' && ctx.grappling ? ctx.grappling() : null;
+            target = a.grab === 'pin' && ctx.grappling ? await ctx.grappling() : null;
             if (!target) { target = await ctx.pickTarget(a.grab === 'pin' ? `Who does ${who} pin?` : `Who does ${who} grapple?`); if (target === undefined) return; }
         }
         if (a.shove && ctx.pickTarget && window.APXDice && APXDice.ask) {
@@ -254,8 +254,9 @@
             if (a.grab && target && ctx.grapple) ctx.grapple(target, a.grab === 'pin');
             if (shoveProne && ctx.knockProne) ctx.knockProne(target);
             if (a.uncond && ctx.removeCond) a.uncond.forEach(id => ctx.removeCond(id));
-            // Letting go: its grapple's Staggered ends (not one it got some other way)
-            if (a.endFx && ctx.endFx && ctx.endFx(a.endFx) && ctx.removeCond) ctx.removeCond('staggered');
+            // Letting go: the tracker ends its grapple (asks which, holding more than one); else its grapple's Staggered ends (not one it got some other way)
+            if (a.endFx === 'grappling' && ctx.letGo && await ctx.letGo()) { }
+            else if (a.endFx && ctx.endFx && ctx.endFx(a.endFx) && ctx.removeCond) ctx.removeCond('staggered');
         }
         let left = ctx.have ? ctx.have() : null;
         if (ctx.log) ctx.log(`${who}: ${a.name}${a.ask ? (won ? ' (won)' : ' (lost)') : ''}${cost ? ` (−${cost} AP${left != null ? `, ${left} left` : ''})` : ''}.`, a);

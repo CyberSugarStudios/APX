@@ -448,8 +448,8 @@
 .text-yellow-500\/50 { color: color-mix(in srgb, var(--c-yellow-dk) 50%, transparent) !important; }
                 .apx-tb-btn:hover { filter: brightness(1.18); }
             </style>
-    <link rel="stylesheet" href="css/apx-themes.css?v=202610281001">
-    <link rel="stylesheet" href="css/tailwind.css?v=202610281001">
+    <link rel="stylesheet" href="css/apx-themes.css?v=202612072137">
+    <link rel="stylesheet" href="css/tailwind.css?v=202612072137">
 </head>
 <body class="text-slate-200 min-h-screen">
     <div id="apxAuthBar" class="fixed top-2 right-3 z-[100] text-[10px]"></div>
@@ -520,6 +520,7 @@
                 <div class="flex items-center gap-2 mb-2">
                     <span id="gmCombatMapLabel"><label for="gmCombatMapSel" class="text-[10px] text-slate-400 font-bold whitespace-nowrap">Battle map</label></span>
                     <select id="gmCombatMapSel" onchange="window.setCombatMap(this.value)" title="Initiative links to tokens only on maps you have open, or on the map picked here. With no map, the tracker runs on its own." class="flex-1 min-w-0 bg-slate-800 border-slate-600 text-[10px] py-1"></select>
+                    <label title="Free order: ignore initiative. The ▲▼ arrows on each card move any creature or PC up or down the turn order (the one whose turn it is stays put until its turn ends)." class="flex items-center gap-1 text-[10px] text-slate-300 font-bold whitespace-nowrap cursor-pointer"><input type="checkbox" id="gmFreeOrderChk" onchange="window.setFreeOrder(this.checked)" class="w-3 h-3"> Free order</label>
                 </div>
                 <div id="initiativeTrackerBody" class="max-h-[40vh] overflow-y-auto pr-1 space-y-1.5 mb-2"><!-- JS injected --></div>
                 <div id="pendingXpDisplay" class="text-[10px] text-amber-400 font-bold mb-1"></div>
@@ -1544,45 +1545,45 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
 
 
-    <script src="js/apx-dialogs.js?v=202610281001"></script>
-    <script src="js/apx-patch-notes.js?v=202610281001"></script>
-    <script src="js/apx-dice.js?v=202610281001"></script>
-    <script src="js/apx-data.js?v=202610281001"></script>
-    <script src="js/apx-item-effects.js?v=202610281001"></script>
-    <script src="js/apx-exo.js?v=202610281001"></script>
-    <script src="js/apx-perks-db.js?v=202610281001"></script>
-    <script src="js/apx-migrations.js?v=202610281001"></script>
-    <script src="js/apx-state.js?v=202610281001"></script>
-    <script src="js/apx-craft-shared.js?v=202610281001"></script>
-    <script src="js/apx-armor-forge.js?v=202610281001"></script>
-    <script src="js/apx-weapon-forge.js?v=202610281001"></script>
-    <script src="js/apx-consumable-crafter.js?v=202610281001"></script>
-    <script src="js/apx-perks-ui.js?v=202610281001"></script>
-    <script src="js/apx-power-crafter.js?v=202610281001"></script>
-    <script src="js/apx-summon-weapon.js?v=202610281001"></script>
-    <script src="js/apx-power-fx.js?v=202610281001"></script>
-    <script src="js/apx-power-world.js?v=202610281001"></script>
-    <script src="js/apx-power-world-gm.js?v=202610281001"></script>
-    <script src="js/apx-npc-crafter.js?v=202610281001"></script>
-    <script src="js/apx-creature-actions.js?v=202610281001"></script>
-    <script src="js/apx-inventory-ui.js?v=202610281001"></script>
-    <script src="js/apx-ancestry-wizard.js?v=202610281001"></script>
-    <script src="js/apx-gm-screen.js?v=202610281001"></script>
-    <script src="js/apx-seal.js?v=202610281001"></script>
-    <script src="js/apx-loot-maker.js?v=202610281001"></script>
-    <script src="js/apx-library.js?v=202610281001"></script>
-    <script src="js/apx-gm-content.js?v=202610281001"></script>
-    <script src="js/apx-gmtools-main.js?v=202610281001"></script>
+    <script src="js/apx-dialogs.js?v=202612072137"></script>
+    <script src="js/apx-patch-notes.js?v=202612072137"></script>
+    <script src="js/apx-dice.js?v=202612072137"></script>
+    <script src="js/apx-data.js?v=202612072137"></script>
+    <script src="js/apx-item-effects.js?v=202612072137"></script>
+    <script src="js/apx-exo.js?v=202612072137"></script>
+    <script src="js/apx-perks-db.js?v=202612072137"></script>
+    <script src="js/apx-migrations.js?v=202612072137"></script>
+    <script src="js/apx-state.js?v=202612072137"></script>
+    <script src="js/apx-craft-shared.js?v=202612072137"></script>
+    <script src="js/apx-armor-forge.js?v=202612072137"></script>
+    <script src="js/apx-weapon-forge.js?v=202612072137"></script>
+    <script src="js/apx-consumable-crafter.js?v=202612072137"></script>
+    <script src="js/apx-perks-ui.js?v=202612072137"></script>
+    <script src="js/apx-power-crafter.js?v=202612072137"></script>
+    <script src="js/apx-summon-weapon.js?v=202612072137"></script>
+    <script src="js/apx-power-fx.js?v=202612072137"></script>
+    <script src="js/apx-power-world.js?v=202612072137"></script>
+    <script src="js/apx-power-world-gm.js?v=202612072137"></script>
+    <script src="js/apx-npc-crafter.js?v=202612072137"></script>
+    <script src="js/apx-creature-actions.js?v=202612072137"></script>
+    <script src="js/apx-inventory-ui.js?v=202612072137"></script>
+    <script src="js/apx-ancestry-wizard.js?v=202612072137"></script>
+    <script src="js/apx-gm-screen.js?v=202612072137"></script>
+    <script src="js/apx-seal.js?v=202612072137"></script>
+    <script src="js/apx-loot-maker.js?v=202612072137"></script>
+    <script src="js/apx-library.js?v=202612072137"></script>
+    <script src="js/apx-gm-content.js?v=202612072137"></script>
+    <script src="js/apx-gmtools-main.js?v=202612072137"></script>
 
     <!-- Firebase (cloud sync) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-    <script src="js/firebase-config.js?v=202610281001"></script>
-    <script src="js/apx-firebase.js?v=202610281001"></script>
-    <script src="js/apx-battlemap.js?v=202610281001"></script>
-    <script src="js/apx-fog.js?v=202610281001"></script>
-    <script src="js/apx-map-tiles.js?v=202610281001"></script>
+    <script src="js/firebase-config.js?v=202612072137"></script>
+    <script src="js/apx-firebase.js?v=202612072137"></script>
+    <script src="js/apx-battlemap.js?v=202612072137"></script>
+    <script src="js/apx-fog.js?v=202612072137"></script>
+    <script src="js/apx-map-tiles.js?v=202612072137"></script>
     <script>
     // Auto-save GM races to Firestore whenever they change
     window.onApxAuthReady = async function(user) {
@@ -1928,6 +1929,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         // Creatures Fighting Offensively (attacks against them have Advantage): their public names
                         fo: window._gmFoTargets ? window._gmFoTargets(null).map(f => { let e = (window.gmInitiative || []).find(x => x.id === f.id); return e && window._gmPublicName ? window._gmPublicName(e) : f.name; }) : [],
                         // Creatures whose Conditions give attacks against them Advantage (Incapacitated, Restrained…): { name, why }
+                        // Tactician (Rank 1): the initiative order as players see it, and who has used their swap this fight
+                        ...(window._gmTacPub ? (() => { try { return window._gmTacPub(); } catch (e) { return {}; } })() : {}),
                         advVs: window._gmAdvVsTargets ? window._gmAdvVsTargets(null).map(f => { let e = (window.gmInitiative || []).find(x => x.id === f.id); return { name: e && window._gmPublicName ? window._gmPublicName(e) : f.name, why: f.why }; }) : []
                     } : { id: null, ended: true },
                     publicNotes: {
@@ -3212,6 +3215,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <button id="${winId}_fogBtn" onclick="window.toggleFogMode('${mapId}')" title="Paint Fog of War (hotkey F)" style="background:#1e293b;border:1px solid #334155;color:#94a3b8;font-size:0.7rem;font-weight:700;padding:0.15rem 0.4rem;border-radius:0.2rem;cursor:pointer;">Fog</button>
                 <!-- Each player has their own fog: whose you see and edit (Everyone: what you reveal, everyone sees) -->
                 <select id="${winId}_fogFor" onmousedown="window._gmFogForOpts('${mapId}', this)" onchange="window._gmFogFor('${mapId}', this.value)" title="Fog of War for: Everyone (what you reveal or cover, everyone sees) or one player (see their fog, and reveal just for them)" style="background:#1e293b;border:1px solid #334155;color:#94a3b8;font-size:0.65rem;font-weight:700;padding:0.12rem 0.2rem;border-radius:0.2rem;cursor:pointer;max-width:9rem;"><option value="">Fog for: Everyone</option></select>
+                <button id="${winId}_areaBtn" onclick="window.toggleAreaCircleMode('${mapId}','${winId}')" title="Area Circles: while this is on, clicking the map places one (off: clicks on the map add nothing)" style="background:#1e293b;border:1px solid #334155;color:#94a3b8;font-size:0.7rem;font-weight:700;padding:0.15rem 0.4rem;border-radius:0.2rem;cursor:pointer;">+ Area</button>
                 <button id="${winId}_specialBtn" onclick="window.toggleSpecialMarkerMode('${mapId}','${winId}')" style="background:#1e293b;border:1px solid #334155;color:#94a3b8;font-size:0.7rem;font-weight:700;padding:0.15rem 0.4rem;border-radius:0.2rem;cursor:pointer;" title="Place a special marker (secret door, trap, etc.)">* Special</button>
                 <button id="${winId}_battleToggle" onclick="window.toggleBattleMap('${mapId}','${winId}')" style="background:${map.battleMapEnabled?'#065f46':'#1e293b'};border:1px solid ${map.battleMapEnabled?'#10b981':'#334155'};color:${map.battleMapEnabled?'#6ee7b7':'#94a3b8'};font-size:0.7rem;font-weight:700;padding:0.15rem 0.4rem;border-radius:0.2rem;cursor:pointer;" title="Turn the Battle Map (grid + tokens) on or off">Battle: ${map.battleMapEnabled ? 'On' : 'Off'}</button>
                 <!-- Battle Map controls: always rendered, shown only while Battle is ON -->
@@ -3482,6 +3486,8 @@ document.addEventListener('DOMContentLoaded', () => {
             _omShowCharPicker(x, y, mapId, winId, win, e);
             return;
         }
+        // Area Circles are placed only while "+ Area" is on (a stray click on the map adds nothing)
+        if (_omAreaMode !== mapId) return;
 
         // Auto-assign next label: A-Z, then AA, AB...AZ, BA, BB... (base-26 sequence)
         let used = new Set((map.tokens||[]).filter(t=>t.type!=='special').map(t=>t.letter));
@@ -3832,11 +3838,26 @@ document.addEventListener('DOMContentLoaded', () => {
         return _omNumToLabel(n);
     }
 
+    // ── Area Circle mode: clicking the map places an Area Circle only while it's on ──
+    let _omAreaMode = null; // mapId when active
+    window.toggleAreaCircleMode = function(mapId, winId, off) {
+        let btn = document.getElementById(winId+'_areaBtn');
+        if (_omAreaMode === mapId || off) {
+            if (_omAreaMode === mapId) _omAreaMode = null;
+            if (btn) { btn.style.background='#1e293b'; btn.style.color='#94a3b8'; btn.style.borderColor='#334155'; }
+        } else {
+            if (_omSpecialMode === mapId) window.toggleSpecialMarkerMode(mapId, winId);
+            _omAreaMode = mapId;
+            if (btn) { btn.style.background='#166534'; btn.style.color='#fff'; btn.style.borderColor='#22c55e'; }
+        }
+    };
+
     // ── Special Marker mode ───────────────────────────────────────
     let _omSpecialMode = null; // mapId when active
 
     window.toggleSpecialMarkerMode = function(mapId, winId) {
         let btn = document.getElementById(winId+'_specialBtn');
+        if (_omSpecialMode !== mapId && _omAreaMode === mapId) window.toggleAreaCircleMode(mapId, winId, true);
         if (_omSpecialMode === mapId) {
             _omSpecialMode = null;
             if (btn) { btn.style.background=''; btn.style.color=''; }
@@ -4162,7 +4183,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cur.sourceNpcId && typeof ncStatBlockFor === 'function' && (window.gmNpcs||[]).some(g=>g.id===cur.sourceNpcId)) { try { sbm = ncStatBlockFor(cur.sourceNpcId); speed = sbm.speed; } catch (e) {} }
         else if (cur.companionOf) { let pm = (window.gmParty||[]).find(p=>p.fileName===cur.companionOf); let csb = pm && typeof gmCompanionSb === 'function' ? gmCompanionSb(pm) : null; if (csb) { speed = csb.speed; sbm = csb; } }
         if (sbm && cur._exoOverloaded && window._gmExoAdj) { sbm = window._gmExoAdj(cur, sbm); speed = sbm.speed; }   // (its Exo-Suit is down)
-        if ((cur._fx || []).some(f => f.key === 'chilled')) speed = Math.max(0, speed - 1);   // (Cold Elemental Critical)
+        speed = Math.max(0, speed - ['chilled', 'slowed'].filter(k => (cur._fx || []).some(f => f.key === k)).length);   // (Cold Elemental Critical; Medium Ammo)
         if (window._gmBuffStat) speed += window._gmBuffStat(cur, 'speed');   // (+2 Speed from a power)
         let key = cur.id + ':' + window.gmTurnNumber;
         let tm = cur._moves && cur._moves.key === key ? cur._moves : { key, n: 0, left: 0 };
@@ -4317,7 +4338,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 numColor: factionBorder,
                 portrait,
                 title: `${t.name} (${t.size||'medium'}${pos.sq?', squeezing into a ' + pos.sq + ' space (' + (window._btSqueezeFree && window._btSqueezeFree(t) ? 'no penalty: Composite Form' : 'Disadvantage on attacks and AGI saves') + ')':''}${t.swarm?', Swarm':''})${linkedEntry && linkedEntry.currentHp != null ? ` · HP ${linkedEntry.currentHp}/${linkedEntry.maxHp ?? '?'}${linkedEntry.ac != null ? ` · AC ${linkedEntry.ac}` : ''}` : ''}${isHidden?' [Hidden]':''} — dbl-click for stat block, right-click for options`,
-                draggable: interactive, interactive, down: !!t._down,
+                draggable: interactive, interactive, down: !!t._down, dead: isDead,
                 type: t.type, worldNpcId: t.worldNpcId, playerUid: t.playerUid, name: t.name
             };
         });
@@ -4371,6 +4392,7 @@ document.addEventListener('DOMContentLoaded', () => {
             difficult: (map.difficult || []).concat(window.apxPowerDifficult ? window.apxPowerDifficult(map) : []), difficultOwn: map.difficult || [],
             walls: (map.walls || []).concat(window.apxPowerWallSegs ? window.apxPowerWallSegs(map) : []), wallsBlock: () => false,
             powerFx: map.powerFx || [],
+            onPowerFxEnd: f => { if (f && f.pi && window._gmEndPi) window._gmEndPi(f.pi, 'ended by the GM'); },
             portals: map.portals || [],
             onPortalsChange: list => {
                 // (a pair that keeps its id keeps who it always lets through)
@@ -4417,10 +4439,16 @@ document.addEventListener('DOMContentLoaded', () => {
             onToolChange: kind => ['terrain', 'walls', 'draw', 'portal'].forEach(k => { let b = document.getElementById(winId + '_tool_' + k); if (b) { b.style.background = kind === k ? '#a16207' : '#1e293b'; b.style.color = kind === k ? '#fff' : '#e2e8f0'; } }),
             sharedMeasures: window.APXBattle.measuresFor ? window.APXBattle.measuresFor(mapId) : [],
             onDblClick:     (vm) => {
-                if (vm.type === 'npc' && window._btTokSbId(vm)) {
-                    let wn = vm.worldNpcId ? (_wNotes.npcs||[]).find(n=>n.id===vm.worldNpcId) : null;
+                // (the stored token: the view of it doesn't carry its stat block link)
+                let t = (map.battleTokens||[]).find(x=>x.id===vm.id) || vm;
+                let have = id => !!id && (window.gmNpcs||[]).some(g=>g.id===id);
+                let sid = vm.type === 'npc' ? (window._btTokSbId(t) || (window._btSbImgId ? window._btSbImgId(t) : null)) : null;
+                if (vm.type === 'npc' && have(sid)) {
+                    let wn = t.worldNpcId ? (_wNotes.npcs||[]).find(n=>n.id===t.worldNpcId) : null;
                     window._pendingTokenInitLink = { mapId, tokenId: vm.id };
-                    window.openFloatingNpcStatBlockById(window._btTokSbId(vm), vm.name || wn?.name);
+                    window.openFloatingNpcStatBlockById(sid, vm.name || wn?.name);
+                } else if (vm.type === 'npc') {
+                    window.APXDice?.notify(`${vm.name || 'This token'} isn't linked to a stat block. Right-click it to link one.`, { kind: 'note' });
                 } else if (vm.type === 'player' && vm.playerUid) {
                     window._btOpenPlayerSummary(vm.name, vm.playerUid);
                 } else if (vm.type === 'companion' && vm.playerUid) {
@@ -5437,7 +5465,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 window._pendingTokenInitLink = null;
             }
         }
-        if (owner && typeof window.gmCombatStarted !== 'undefined' && !window.gmCombatStarted) window.gmInitiative.sort((a,b)=>initiativeCompare(a,b));
+        if (owner && typeof window.gmCombatStarted !== 'undefined' && !window.gmCombatStarted && !window.gmFreeOrder) window.gmInitiative.sort((a,b)=>initiativeCompare(a,b));
         window._gmRenumber && window._gmRenumber();
         window.renderInitiativeTracker && window.renderInitiativeTracker();
         saveWorldNotes();
@@ -7235,9 +7263,9 @@ document.addEventListener('DOMContentLoaded', () => {
         </script>
     <div id="floatingWindowContainer"></div>
 
-    <script src="js/apx-chat.js?v=202610281001"></script>
-    <script src="js/apx-bastion.js?v=202610281001"></script>
-    <script src="js/apx-extras.js?v=202610281001"></script>
-    <script src="js/apx-theme-light.js?v=202610281001"></script>
+    <script src="js/apx-chat.js?v=202612072137"></script>
+    <script src="js/apx-bastion.js?v=202612072137"></script>
+    <script src="js/apx-extras.js?v=202612072137"></script>
+    <script src="js/apx-theme-light.js?v=202612072137"></script>
 </body>
 </html>

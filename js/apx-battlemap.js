@@ -368,9 +368,11 @@
         if (el._drag) return Z_DRAG;
         let o = el._layerRef && el._layerRef._opts;
         // (above the fog too: smaller over larger, a Swarm under the rest)
-        if (o && o.aboveFog && o.aboveFog.has(vm.id)) return Z_ABOVE_FOG + (vm.swarm ? 0 : 10) + SIZE_LIST.length - _sizeRank(vm.size);
+        // (a dead, downed or Prone creature lies under the ones standing over it, so they can still be grabbed)
+        let low = vm.down || vm._down || vm.dead;
+        if (o && o.aboveFog && o.aboveFog.has(vm.id)) return Z_ABOVE_FOG + (vm.swarm ? 0 : low ? 5 : 10) + SIZE_LIST.length - _sizeRank(vm.size);
         // Smaller tokens sit above larger ones on the same layer; a Swarm sits under every other token
-        return zFor(vm.layer == null ? 1 : vm.layer, (vm.swarm ? 100 : 900) + SIZE_LIST.length - _sizeRank(vm.size));
+        return zFor(vm.layer == null ? 1 : vm.layer, (vm.swarm ? 100 : low ? 500 : 900) + SIZE_LIST.length - _sizeRank(vm.size));
     }
 
     function _place(el, g, s, offX, offY, gx, gy) {
@@ -774,7 +776,14 @@
                 if (e.shiftKey || e.ctrlKey || e.metaKey) { o.onSelect([el._vm.id], 'toggle'); return; }
                 if (!o.selection || !o.selection.has(el._vm.id)) o.onSelect([el._vm.id], false);
             }
-            if (!el._vm.draggable || !o.onMove) { if (o.onClick) o.onClick(el._vm, e); return; }
+            if (!el._vm.draggable || !o.onMove) {
+                // One of your own tokens shares this spot (yours standing over a dead creature, say): pressing here grabs yours
+                let mine = o.onMove && document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY)
+                    .find(x => x !== el && x._layerRef === layer && x._vm && x._vm.draggable && x.hasAttribute('data-bt')) : null;
+                if (mine) { el._lastTap = 0; mine._startDrag(e); return; }
+                if (o.onClick) o.onClick(el._vm, e);
+                return;
+            }
             el._startDrag(e);
         });
         // Starts dragging this token (also used when a Measure's start point on this creature is grabbed)
@@ -2036,6 +2045,7 @@
         let portals = tool && tool.kind === 'portal' ? tool.portals : (o.portals || []);
         let pfx = o.powerFx || [];
         _layoutZones(layer, pfx, scr);
+        _layoutPfxTags(layer, pfx, scr);
         if (!diff.length && !draws.length && !showWalls && !portals.length && !(tool && tool.kind === 'portal') && !pfx.length) {
             let old = layer.querySelector('[data-bt-ui="marks"]'); if (old) old.innerHTML = '';
         } else {
@@ -2119,6 +2129,53 @@
         _layoutDoorBtns(layer, o.doorButtons ? walls.filter(w => w && w.door) : []);
         _layoutRoomBtns(layer);
         _layoutPings(layer);
+    }
+    // ── A lasting power's area on the map (a zone, hazardous ground, a wall, terrain, a sensor): just a small tag
+    // with its name at one corner. Clicking the tag shows the details (opts.onPowerFxEnd(f): the GM can end it there).
+    const PFX_KIND = f => f.kind === 'zone' ? ({ dark: 'Darkness', fog: 'Fog', light: 'Intense light' }[f.sub] || 'Zone')
+        : f.kind === 'hazard' ? 'Hazardous ground' : f.kind === 'wall' ? (f.sub === 'hazard' ? 'Hazardous wall' : 'Wall')
+        : f.kind === 'terrain' ? 'Difficult terrain' : f.kind === 'sensor' ? 'Sensor' : 'Power effect';
+    const PFX_ICON = f => f.kind === 'zone' ? ({ dark: '◐', fog: '☁', light: '☀' }[f.sub] || '◌') : f.kind === 'hazard' ? '⚠' : f.kind === 'wall' ? '▦' : f.kind === 'terrain' ? '≋' : f.kind === 'sensor' ? '◉' : '✦';
+    function pfxDetails(f) {
+        let n = (f.cells || []).length, rows = [];
+        rows.push(PFX_KIND(f) + (f.by ? ' from ' + f.by : ''));
+        if (f.dmg) rows.push(`Damage: ${f.dmg}${f.type ? ' ' + f.type : ''}${f.kind === 'hazard' ? ' for each square moved into' : f.kind === 'wall' ? ' to pass through it' : ''}`);
+        if (f.kind === 'zone' && (f.sub === 'dark' || f.sub === 'fog')) rows.push('Creatures inside are hard to see, and can\'t see out.');
+        if (f.kind === 'zone' && f.sub === 'light') rows.push('Intense light fills these squares.');
+        if (f.kind === 'terrain') rows.push('Difficult terrain: each square costs extra movement.');
+        if (f.kind === 'wall' && f.sub !== 'hazard') rows.push('Solid: it blocks movement and sight.');
+        rows.push(`${n} square${n === 1 ? '' : 's'}${f.left != null ? ` · ${f.left} turn${f.left === 1 ? '' : 's'} left` : ''}`);
+        return rows.join('\n');
+    }
+    async function showPfx(layer, f) {
+        let o = layer._opts || {};
+        if (!(window.APXDice && APXDice.ask)) return;
+        let btns = o.onPowerFxEnd && f.pi ? [['end', 'End this power']] : [['ok', 'OK', 'pri']];
+        let a = await APXDice.ask(f.label || PFX_KIND(f), pfxDetails(f), btns);
+        if (a === 'end' && o.onPowerFxEnd) o.onPowerFxEnd(f);
+    }
+    function _layoutPfxTags(layer, pfx, scr) {
+        let box = layer.querySelector('[data-bt-ui="pfxtags"]');
+        let list = (pfx || []).filter(f => (f.cells || []).some(c => Array.isArray(c) && isFinite(c[0]) && isFinite(c[1])));
+        if (!list.length) { if (box) box.remove(); return; }
+        if (!box) {
+            box = document.createElement('div'); box.setAttribute('data-bt-ui', 'pfxtags');
+            box.style.cssText = `position:absolute;inset:0;pointer-events:none;z-index:${Z_FOG - 40};`;
+            layer.appendChild(box);
+        }
+        let e = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+        box.innerHTML = list.map((f, i) => {
+            let cs = (f.cells || []).filter(c => Array.isArray(c));
+            let x = Math.min(...cs.map(c => c[0])), y = Math.min(...cs.map(c => c[1])), p = scr(x, y);
+            let col = f.kind === 'hazard' || f.sub === 'hazard' ? auraColor(f.type || 'Fire') : f.kind === 'zone' && f.sub === 'light' ? '#fde047' : '#c084fc';
+            let name = String(f.label || PFX_KIND(f)); if (name.length > 16) name = name.slice(0, 15) + '…';
+            return `<div data-pfx-tag="${i}" title="${e((f.label ? f.label + ': ' : '') + PFX_KIND(f))} (click for details)" style="position:absolute;left:${p.x + 2}px;top:${p.y + 2}px;pointer-events:auto;cursor:pointer;background:rgba(15,23,42,.85);border:1px solid ${col};color:#f8fafc;border-radius:4px;font:700 9px/1.2 system-ui,sans-serif;padding:1px 4px;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis">${PFX_ICON(f)} ${e(name)}</div>`;
+        }).join('');
+        box.querySelectorAll('[data-pfx-tag]').forEach(el => {
+            let f = list[+el.getAttribute('data-pfx-tag')];
+            ['mousedown', 'pointerdown', 'dblclick'].forEach(t => el.addEventListener(t, ev => ev.stopPropagation()));
+            el.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); showPfx(layer, f); });
+        });
     }
     // ── A power's darkness or fog: over the tokens (under the map's own fog), so what's inside can't be seen.
     // Your own tokens are drawn above it. The GM sees through it (fainter).

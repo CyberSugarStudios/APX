@@ -833,7 +833,7 @@
                 if (calc.combatStartAp) WN('maxAp', `Start of combat: +${calc.combatStartAp} AP (${(calc.combatStartApSrc || []).join(', ')})`);
             }
             
-            window.syncInitStatCheckboxes(); // may revert state.initStat if its perk was removed, so this runs before calc.init uses it
+            window.syncInitStatCheckboxes(true); // may revert state.initStat if its perk was removed, so this runs before calc.init uses it
             calc.init = 10 + (calc.mods[window.state.initStat] || 0) + (calc.init - 10) + fxStat('init');
             W('init', 'Base', 10, true); W('init', `${window.state.initStat || 'AGI'} modifier`, calc.mods[window.state.initStat] || 0); WFX('init');
 
@@ -853,6 +853,10 @@
             // A shut-down Juggernaut weighs on anyone with STR 16 or less: Speed 1 (and Overburdened, above).
             if (exo && exo.speedFixed) { W('speed', `Exo-Suit: base Speed ${exo.speedFixed}`, exo.speedFixed - (window.state.ancestry.speed || 3)); calc.speed = exo.speedFixed + (calc.speed - (window.state.ancestry.speed || 3)); }
             if (exo && exo.speedPlus) { calc.speed += exo.speedPlus; W('speed', 'Exo-Suit', exo.speedPlus); }
+            // Medium Ammo / a Cold Elemental Critical: Speed 1 lower until the end of your next turn (out of combat, a minute)
+            { let sl = window.state.ammoSlow;
+              if (sl && sl.until && Date.now() > sl.until) { delete window.state.ammoSlow; sl = null; }
+              if (sl) { calc.speed -= 1; W('speed', `${sl.why || 'Slowed'} (until the end of your next turn)`, -1); } }
             if (window.apxExoOverburdened && window.apxExoOverburdened(window.state, calc.scores.STR) && calc.speed > 1) { W('speed', 'Shut-down Juggernaut suit: Speed 1', 1 - calc.speed); calc.speed = 1; }
             if (calc.overburdened && calc.speed > 1) { W('speed', 'Overburdened: Speed 1', 1 - calc.speed); calc.speed = 1; }   // Overburdened: Speed 1
             document.getElementById('dispSpeed').innerText = calc.speedForcedZero ? 0 : Math.max(0, calc.speed);
@@ -1211,6 +1215,8 @@
 
             let obWarn = document.getElementById('overburdenedWarning');
             if (obWarn) obWarn.title = 'Overburdened: Speed 1, you can\'t Jump or Climb (and sink if you Swim), and you have Disadvantage on all attack rolls, attribute checks and saving throws. Drop some weight, or wear a Backpack.' + (calc.exoDeadWeight ? ' (Right now: your overloaded Juggernaut Exo-Suit, with STR 16 or less. Moving also costs double AP until a System Reboot.)' : '');
+            // (a shut-down Juggernaut's weight says so on the badge itself: that's the rule, not your load)
+            if (obWarn) obWarn.textContent = calc.exoDeadWeight && !(calc.carried > calc.obCap) ? 'Overburdened! (shut-down Juggernaut)' : 'Overburdened!';
             if (calc.overburdened ?? totWt > calc.carryCap) {
                 obWarn.style.display = 'block';
                 document.getElementById('dispTotalWeight').classList.replace('text-white', 'text-red-500');
@@ -1797,7 +1803,15 @@
                         let a = await APXDice.ask(o.label || 'Attack', 'You\'re Charmed: you can\'t attack the creature that charmed you, or target it with harmful powers.', [['go', 'I\'m attacking someone else', 'pri'], ['no', 'Cancel the attack']]);
                         if (a !== 'go') return false;
                     }
-                    // (Fighting Offensively, or Incapacitated / Restrained: attacks against them have Advantage)
+                    if (await window.apxFoAsk(o) === false) return false;
+                }
+                return inner(o);
+            };
+            // (Fighting Offensively, or Incapacitated / Restrained: attacks against them have Advantage). A weapon's attack
+            // and a power's attack roll both ask whether you're attacking one of them. → false: cancelled
+            window.apxFoAsk = async function (o) {
+                if (!o || !window._pwCombatCode || !window.APXDice || !APXDice.ask) return true;
+                {
                     let fo = ((window._pwCombatTurn && window._pwCombatTurn.fo) || []).filter(n => n !== window.state.name).map(n => ({ name: n, why: 'Fighting Offensively' }));
                     ((window._pwCombatTurn && window._pwCombatTurn.advVs) || []).forEach(f => { if (f && f.name && f.name !== window.state.name && !fo.some(x => x.name === f.name)) fo.push({ name: f.name, why: f.why || 'Incapacitated' }); });
                     if (!o.areaHit && fo.length) {
@@ -1806,7 +1820,7 @@
                         if (a !== 'other') { let f = fo[+a.slice(1)]; o.advSources = (o.advSources || []).concat([`${f.name} is ${f.why}`]); }
                     }
                 }
-                return inner(o);
+                return true;
             };
         })();
 
@@ -2030,7 +2044,7 @@
                             </td>
                             <td class="px-1 py-2 text-center text-[10px] text-slate-400">--</td>
                             <td class="px-1 py-2 text-center"><input type="checkbox" checked disabled class="w-4 h-4 opacity-50"></td>
-                            <td class="px-1 py-2 text-center"><div class="font-black text-emerald-400/80 text-sm bg-slate-900 rounded border border-slate-700 py-0.5 apx-rollable" title="Roll attack + damage"${apxRollAttr({ type: 'attack', who: sb.name, label: ia.name, bonus: ia.attackBonus, dice: ia.dmgText, dmgType: ia.typeText, perks: false, gambleAllowed: false })}>+${ia.attackBonus}</div></td>
+                            <td class="px-1 py-2 text-center"><div class="font-black text-emerald-400/80 text-sm bg-slate-900 rounded border border-slate-700 py-0.5 apx-rollable" title="Roll attack + damage"${apxRollAttr(window.apxSbAtkObj && ia.id ? window.apxSbAtkObj(Object.assign({}, sb, { _isCompanion: true }), ia, true) : { type: 'attack', who: sb.name, label: ia.name, bonus: ia.attackBonus, dice: ia.dmgText, dmgType: ia.typeText, perks: false, gambleAllowed: false, omen: true, companion: true, apCost: 3 })}>+${ia.attackBonus}</div></td>
                             <td class="px-1 py-2 text-center text-[11px] text-slate-300 font-bold apx-rollable" title="Roll damage only"${apxRollAttr({ type: 'damage', who: sb.name, label: ia.name + ' damage', formula: ia.dmgText, perks: false })}>${ia.dmgText}</td>
                             <td class="px-1 py-2 text-center text-[11px] text-blue-400 font-bold">3</td>
                             <td class="px-1 py-2"></td>
@@ -2050,7 +2064,7 @@
                                 </td>
                                 <td class="px-1 py-2 text-center text-[10px] text-slate-400">${w.attr || '--'}</td>
                                 <td class="px-1 py-2 text-center"><input type="checkbox" ${w.trained ? 'checked' : ''} disabled class="w-4 h-4 opacity-50" title="Trained: ${w.trained}"></td>
-                                <td class="px-1 py-2 text-center"><div class="font-black text-emerald-400/80 text-sm bg-slate-900 rounded border border-slate-700 py-0.5 apx-rollable" title="Roll attack + damage"${apxRollAttr({ type: 'attack', who: sb.name, label: w.name, bonus: w.atk, dice: String(w.dmg), critMult: w.critMult || 2, perks: false, gambleAllowed: false })}>+${w.atk}</div></td>
+                                <td class="px-1 py-2 text-center"><div class="font-black text-emerald-400/80 text-sm bg-slate-900 rounded border border-slate-700 py-0.5 apx-rollable" title="Roll attack + damage"${apxRollAttr(window.apxSbAtkObj ? window.apxSbAtkObj(Object.assign({}, sb, { _isCompanion: true }), w, false) : { type: 'attack', who: sb.name, label: w.name, bonus: w.atk, dice: String(w.dmg), critMult: w.critMult || 2, perks: false, gambleAllowed: false })}>+${w.atk}</div></td>
                                 <td class="px-1 py-2 text-center text-[11px] text-slate-300 font-bold apx-rollable" title="Roll damage only"${apxRollAttr({ type: 'damage', who: sb.name, label: w.name + ' damage', formula: String(w.dmg), perks: false })}>${w.dmg}</td>
                                 <td class="px-1 py-2 text-center text-[11px] text-blue-400 font-bold">${w.ap}</td>
                                 <td class="px-1 py-2"></td>
@@ -2510,7 +2524,8 @@
                 let others = l.filter(x => !(x.self || x.tokenId === mine));
                 if (others.length) oxTo = { mapId: plan.targets.mapId, tokenIds: others.map(x => x.tokenId) };
             }
-            let inst = !chan && p.draft && window.apxStartActivePower ? window.apxStartActivePower(idx, p, { play: plan && plan.play, oxWho, oxTo, oxSelf }) : null;
+            let onNames = plan && plan.targets && plan.targets.list ? plan.targets.list.map(x => x.self || (mctx && x.tokenId === mctx.tokenId) ? 'you' : x.name).filter(Boolean) : null;
+            let inst = !chan && p.draft && window.apxStartActivePower ? window.apxStartActivePower(idx, p, { play: plan && plan.play, oxWho, oxTo, oxSelf, on: onNames }) : null;
             let oxNow = null;   // (an Instant power's Overexertion: once its target is known, below)
             if (!chan && p.draft && p.draft.refunds && p.draft.refunds.overexertion) {
                 let whoTxt = oxWho === 'target' ? 'its target gains' : '+1';
@@ -2603,7 +2618,7 @@
             let areaNote = areaRes ? `In the area: ${areaRes.names.length ? areaRes.names.join(', ') : 'no one'}${areaRes.safeIds.length ? ` (${areaRes.safeIds.length} kept safe)` : ''}.` : '';
             // Utilities that are numbers (+1 AC, +2 DR/ER, Temp HP, Speed, AP, a Fly speed, Immunity…): applied for you. An area
             // power's targets are in its area; otherwise you pick the target (you, your companion, a creature on the map).
-            let buffExtra = null;
+            let buffExtra = null, buffPick;
             let buff = !chan && p.draft && window.apxPowerBuff ? window.apxPowerBuff(p.draft, lvl) : null;
             // The target's weapons deal this power's dice as extra damage (instead of the power dealing them now)
             if (!chan && plan && plan.play && plan.play.wpnDmg && dmg && !dmg.heal) { buff = Object.assign(buff || window.apxBlankBuff(), { wpnDmg: { formula: dmg.formula, type: dmg.type || '' }, lasting: true }); dmg = null; }
@@ -2620,6 +2635,7 @@
                 }
                 else {
                     let tgt = window.apxPickBuffTarget ? await window.apxPickBuffTarget(name, buff) : { self: true };
+                    buffPick = tgt;
                     if (tgt && tgt.self) { window.apxApplyBuffToMe(buff, ''); buffExtra = { buff, buffTarget: { self: true } }; }
                     else if (tgt && tgt !== 'skip') buffExtra = { buff, buffTarget: tgt };
                     else if (tgt === 'skip') buffExtra = { buff, buffTarget: {} };
@@ -2653,10 +2669,16 @@
                 let via = info.kind === 'martial' && info.w ? ` (${info.w.label})` : '';
                 let o = { label: name + via, who, bonus, perks: true, gambleAllowed: false, omen: true, power: true, useNote, useWarn: !pay, flavor,
                     disSources: info.kind === 'martial' && info.w ? info.w.disSources : ((calc.disadv && calc.disadv.atkGeneral.concat(calc.disadv.atkNotMelee || [])) || []),
-                    advSources: info.kind === 'martial' && info.w ? info.w.advSources : [],
+                    advSources: info.kind === 'martial' && info.w ? info.w.advSources : ((calc.disadv && calc.disadv.atkAdv) || []).slice(),
                     hit: info.kind === 'martial' && info.w ? info.w.hit : { weapon: name, props: [] } };
                 let tg = areaRes || (planEv.targets ? Object.assign({ names: (plan.targets.list || []).map(x => x.name) }, planEv.targets) : null);
                 if (tg && tg.tokenIds && tg.tokenIds.length) o.areaHit = { mapId: tg.mapId, tokenIds: tg.tokenIds, names: tg.names || [], power: true };
+                // A power's attack roll is an attack: against a creature Fighting Offensively it has Advantage, and Fight
+                // Defensively drops to +2 AC (Block ends) once you've made it
+                {
+                    if (!o.areaHit && window.apxFoAsk) await window.apxFoAsk(o);   // (its AP and slot are spent already: closing it just means no Advantage)
+                    window.apxMarkAttacked?.();
+                }
                 if (fxInfo || planEv.ends || planEv.drain) o.powerFx = Object.assign({}, fxInfo || { conds: [] }, { ends: planEv.ends || undefined, drain: planEv.drain || undefined, pi: inst ? inst.id : undefined });
                 // A Conduit Exo-Suit: Breach (ignores Resistance to its types), Nullifier, Amplifier (maximum damage)
                 let exf = dmg && !dmg.heal && window.apxExoPowerFx ? window.apxExoPowerFx(dmg.type) : null;
@@ -2719,9 +2741,37 @@
                 APXDice.info({ label: name, who, text: flavor || 'Power used.', badges: [[pay ? 'info' : 'fum', useNote]].concat(saveText ? [['info', saveText]] : []).concat(areaNote ? [['info', areaNote]] : []) });
             }
             let saveEv = saveKind ? { dc, kind: saveKind, attr: sInfo && sInfo.saveAttr || null } : null;
-            tell((saveText ? `${who || 'A player'} uses ${name}. ${saveText}` : `${who || 'A player'} uses ${name}.`) + (escLine ? ` ${escLine}.` : ''),
+            // Healing lands by itself: on you and your Loyal Companion here, on anyone else through your GM's tracker
+            let healEv = dmg && dmg.heal && !splitOn && (dmg.total || 0) > 0 && window.apxHealLanding ? await window.apxHealLanding(dmg.total, name, { plan, mctx, area: !!areaRes, pick: buffPick }) : {};
+            // (what it rolled, for your GM's log: a consumable's or power's numbers)
+            let rolled = dmg && typeof dmg.total === 'number' ? ` It rolls ${dmg.total} ${dmg.heal ? 'healing' : (dmg.type ? dmg.type + ' ' : '') + 'damage'} (${dmg.formula}).` : '';
+            tell((saveText ? `${who || 'A player'} uses ${name}. ${saveText}` : `${who || 'A player'} uses ${name}.`) + (escLine ? ` ${escLine}.` : '') + rolled,
                 Object.assign(dmg && !dmg.heal ? Object.assign({ dmgType: dmg.type, dice: dmg.formula, save: saveEv, dmgParts: dmg.parts || undefined, dmgTotal: dmg.total }, exf ? { breach: exf.breach, nullify: exf.nullify || undefined } : {})
-                    : Object.assign(saveEv ? { save: saveEv } : {}, dmg && dmg.heal ? { heal: true, dmgTotal: dmg.total } : {}), splitDmg ? { splitDmg, splitParts } : {}));
+                    : Object.assign(saveEv ? { save: saveEv } : {}, dmg && dmg.heal ? Object.assign({ heal: true, dmgTotal: dmg.total }, healEv) : {}), splitDmg ? { splitDmg, splitParts } : {}));
+        };
+        // Where a power's (or consumable's) healing goes, once it's rolled. You and your Loyal Companion are healed here;
+        // a creature picked on the map goes to your GM's tracker (which heals the targets it reached, in combat or not);
+        // "someone else" asks your GM to pick. → fields for the power's event: healSelf, healComp, healTarget, healPick
+        window.apxHealLanding = async function (total, name, o) {
+            o = o || {};
+            let ev = {}, me = window.apxAuth && window.apxAuth.user && window.apxAuth.user.uid;
+            let selfHeal = () => { if (!ev.healSelf) { window.handleMathInput && window.handleMathInput('currentHp', { value: '+' + total }); ev.healSelf = true; } };
+            let compHeal = () => { if (!ev.healComp && window.adjustCompanionHp && window.state && window.state.companion) { window.adjustCompanionHp(total); ev.healComp = true; window.APXDice?.notify(`${name}: ${window.state.companion.name || 'your companion'} regains ${total} HP.`, { kind: 'note' }); } };
+            let list = o.plan && o.plan.targets && o.plan.targets.list;
+            if (list && list.length) {
+                list.forEach(x => {
+                    if (x.self || (o.mctx && x.tokenId === o.mctx.tokenId)) selfHeal();
+                    else if (x.t && x.t.type === 'companion' && me && x.t.playerUid === me) compHeal();
+                });
+                return ev;
+            }
+            if (o.area) return ev;   // (an area: your GM's tracker heals everyone in it)
+            let tgt = o.pick !== undefined ? o.pick : await window.apxPickBuffTarget(name, { heal: true, healAmt: total });
+            if (tgt && tgt.self) selfHeal();
+            else if (tgt && tgt.companion) compHeal();
+            else if (tgt && tgt.tokenId) ev.healTarget = { mapId: tgt.mapId, tokenId: tgt.tokenId, name: tgt.name || '' };
+            else if (tgt === 'skip') { ev.healPick = true; window.APXDice?.notify(`${name}: your GM picks who regains the ${total} HP.`, { kind: 'note' }); }
+            return ev;
         };
 
         // Summon a Creature: edit the creature on its own, without reopening the Power Crafter
@@ -2981,8 +3031,11 @@
             let d = (p && p.draft) || {}, dur = d.duration || 'instant';
             if (dur === 'instant') return null;
             let st = window.state, inFight = !!window._pwCombatCode;
-            let old = (st.activePowers || []).find(a => a.key === String(key));
-            // (used again: the old one is over, and its Fatigue lands; a Permanent one's Active mark is the new use's)
+            // (used again: a Concentration, Channeling or Permanent power can only be going once, so the old use is over and its
+            // Fatigue lands; a Permanent one's Active mark is the new use's. Any other power can be on several targets at once:
+            // using it again (another Invisibility potion on an ally) never ends the first use.)
+            let single = !!(d.refunds && d.refunds.concentration) || dur === 'permanent' || dur === 'channel';
+            let old = single ? (st.activePowers || []).find(a => a.key === String(key)) : null;
             let keepPerm = p && p.permActive;
             if (old) { window.apxEndActivePower(old.id, 'used again'); if (keepPerm && p && !p.permActive) p.permActive = keepPerm; }
             let play = o.play || (window.apxPowerPlay ? window.apxPowerPlay(d, p.lvl) : {}), dm = d.durationMods || {};
@@ -2992,6 +3045,7 @@
             // (Overexertion: who gains the Fatigue when it ends; a Loyal Companion's own power: the companion)
             if (a.ox) { a.oxWho = o.oxWho || 'self'; if (o.oxTo) a.oxTo = o.oxTo; if (o.oxSelf) a.oxSelf = true; if (/^comp:/.test(String(key)) && a.oxWho !== 'target') a.oxComp = true; }
             if (play.invisible && !play.harmful && !play.dmg) a.invisibleOnly = true;
+            if (o.on && o.on.length) a.on = o.on.slice(0, 6);   // (who it's on, to tell two uses of it apart)
             st.activePowers = (st.activePowers || []).concat([a]);
             return a;
         };
@@ -3069,7 +3123,7 @@
                 .map(b => window.apxPowerBuffText ? window.apxPowerBuffText(Object.assign({}, b, { tempHp: 0, apNext: 0, apLose: 0, fatigue: 0, fatigueZero: false, endWounds: false, endConds: [] })) : '').filter(Boolean).join(', ');
             let cost = window.apxConcCost ? window.apxConcCost() : 2;
             return list.map(a => `<div data-active-power="${esc(a.id)}" style="background:rgba(120,53,15,.3);border:1px solid #b45309;border-radius:.4rem;padding:.35rem .5rem;margin-bottom:.4rem;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap">
-                <span style="font-size:.72rem;font-weight:800;color:#fde68a">${esc(a.name)}</span>
+                <span style="font-size:.72rem;font-weight:800;color:#fde68a">${esc(a.name)}${a.on && a.on.length ? `<span style="font-weight:600;color:#fcd34d"> on ${esc(a.on.join(', '))}</span>` : ''}</span>
                 <span style="font-size:.6rem;color:#fcd34d">${mine(a) ? `<b style="color:#fef3c7">${esc(mine(a))}</b> · ` : ''}${esc(durText[a.dur] || a.dur)}${a.left != null ? ` · ${a.left} more turn${a.left === 1 ? '' : 's'}` : ' · until you end it (no initiative to count on)'}${a.ox !== false ? ' · Overexertion: +1 Fatigue when it ends' : ''}${a.conc ? ` · Concentration (${cost} AP a turn${cost < 2 ? ', Conduit Exo-Suit' : ''})` : ''}</span>
                 <span style="flex:1"></span>
                 ${a.conc ? `<button onclick="window.apxConcentrate('${esc(a.id)}')" title="Keep it up this turn: ${cost} AP (your turn's prompt does this too)" style="font-size:.66rem;font-weight:800;padding:.12rem .45rem;border-radius:.25rem;background:#78350f;border:1px solid #f59e0b;color:#fef3c7;cursor:pointer">Concentrate (${cost} AP)</button>` : ''}

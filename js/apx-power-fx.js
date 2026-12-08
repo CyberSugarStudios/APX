@@ -260,6 +260,21 @@
                 if (m.compAp || m.compMove) window.APXDice?.notify(`${(st.companion && st.companion.name) || 'Your companion'}: ${[m.compAp ? `${m.compAp > 0 ? '+' : '−'}${Math.abs(m.compAp)} AP` : '', m.compMove ? `+${m.compMove} AP for movement only` : ''].filter(Boolean).join(', ')} from powers this turn.`, { kind: 'note' });
                 window.scheduleAutoSave?.(); return;
             }
+            // (healing someone else's power gave you, through your GM: on you, or on your Loyal Companion)
+            if (m.healHp || m.healCompHp) {
+                if (m.healHp && window.handleMathInput) { window.handleMathInput('currentHp', { value: '+' + parseInt(m.healHp) }); window.APXDice?.notify(`${m.name || 'A power'}${m.from ? ` (${m.from})` : ''}: you regain ${parseInt(m.healHp)} HP.`, { kind: 'note', open: true }); }
+                if (m.healCompHp && window.adjustCompanionHp && st.companion) { window.adjustCompanionHp(parseInt(m.healCompHp)); window.APXDice?.notify(`${m.name || 'A power'}${m.from ? ` (${m.from})` : ''}: ${st.companion.name || 'your companion'} regains ${parseInt(m.healCompHp)} HP.`, { kind: 'note' }); }
+                return;
+            }
+            // (Medium Ammo, a Cold Elemental Critical: Speed 1 lower until the end of your next turn; your GM's tracker
+            // times it in combat, and out of combat it wears off after a minute)
+            if (m.slow !== undefined) {
+                if (m.slow) { st.ammoSlow = { n: 1, why: m.name || 'a hit' }; if (m.oc) st.ammoSlow.until = Date.now() + 60000; }
+                else delete st.ammoSlow;
+                window.APXDice?.notify(m.slow ? `${m.name || 'A hit'}: your Speed is 1 lower until the end of your next turn.` : 'Your Speed is back to normal.', { kind: m.slow ? 'warn' : 'note' });
+                if (m.oc) setTimeout(() => window.recalculateMath?.(), 60500);
+                window.recalculateMath?.(); window.scheduleAutoSave?.(); return;
+            }
             // (your token's size: a power grew or shrank you)
             if (m.size !== undefined) { st.powerSize = m.size || null; if (!st.powerSize) delete st.powerSize; window.recalculateMath?.(); return; }
             window.apxApplyBuffToMe(Object.assign({}, m, { id }), m.from || '');
@@ -287,7 +302,7 @@
         }
         opts.push(['other', 'Someone else (my GM applies it)']);
         if (opts[0]) opts[0][2] = 'pri';
-        let a = await APXDice.ask(name, `Who does it target? (${window.apxPowerBuffText(b)})`, opts);
+        let a = await APXDice.ask(name, b.heal ? `Who regains the ${b.healAmt} HP?` : `Who does it target? (${window.apxPowerBuffText(b)})`, opts);
         if (!a) return null;
         if (a === 'self') return { self: true };
         if (a === 'comp') return { companion: true };
@@ -333,6 +348,8 @@
     // A player's power event with a buff: apply it to the creature they picked, or to everyone in its area
     window._gmHandleBuffEvent = function (uid, ev, casterName) {
         let b = ev && ev.buff; if (!b) return;
+        // (they left the target to you: you're asked who, along with its healing if it has some)
+        if (gmPicks(ev)) { if (!ev.heal) window._gmAskTarget(uid, ev, casterName); return; }
         let list = window.gmInitiative || [], targets = [];
         let byTok = (mapId, tid) => { let m = ((window._wNotes || {}).otherMaps || (typeof _wNotes !== 'undefined' ? _wNotes.otherMaps : []) || []).find(x => x.id === mapId); let t = m && (m.battleTokens || []).find(x => x.id === tid); return t && t.initiativeId ? list.find(e => e.id === t.initiativeId) : null; };
         if (ev.buffTarget && ev.buffTarget.tokenId) { let e = byTok(ev.buffTarget.mapId, ev.buffTarget.tokenId); if (e) targets.push(e); }
@@ -341,6 +358,79 @@
         else if (ev.area && Array.isArray(ev.area.tokenIds)) ev.area.tokenIds.forEach(tid => { let e = byTok(ev.area.mapId, tid); if (e && !targets.includes(e)) targets.push(e); });
         targets.forEach(e => { if (e.faction === 'player' && e.playerUid === uid && !e.companionOf) return; window._gmApplyBuff(e, b, casterName); });   // (the caster's own buff is on their sheet already)
         if (!targets.length && ev.buffTarget !== undefined && !(ev.buffTarget && ev.buffTarget.self) && typeof gmLog === 'function') gmLog({ gmOnly: true, kind: 'info', text: `${casterName || 'A player'}'s ${b.name || 'power'}: ${window.apxPowerBuffText(b)}. Apply it to its target by hand (it wasn't a creature in the tracker).` });
+    };
+    // "Someone else (my GM applies it)": a buff with no target named, or healing left to the GM
+    function gmPicks(ev) {
+        let t = ev && ev.buffTarget;
+        return !!(ev && ev.buff && t && !t.self && !t.companion && !t.tokenId && !(t.tokenIds && t.tokenIds.length) && !ev.area);
+    }
+    function gmName(e) { return window._gmGmName ? window._gmGmName(e) : (e && e.name) || 'Creature'; }
+    // Heal a creature on your tracker (an NPC, or a player's companion or character there)
+    function healEntry(e, n, label) {
+        if (!e || !(n > 0)) return;
+        let nh = window.apxNoHealCond && window.apxNoHealCond(e.faction === 'player' && e.playerUid && !e.companionOf && typeof _gmPlayerCondList === 'function' ? _gmPlayerCondList(e) : (typeof _gmEffConds === 'function' ? _gmEffConds(e) : []));
+        if (nh) { if (typeof gmLog === 'function') gmLog({ text: `${window._gmPublicName ? window._gmPublicName(e) : gmName(e)} can't regain Hit Points (${nh}): ${label} doesn't heal it.`, kind: 'info' }); return; }
+        let wasAbove = e.currentHp === null || e.currentHp > 0, before = (e.currentHp || 0) + (e.tempHp || 0);
+        let res = window.apxApplyHpInput ? window.apxApplyHpInput('+' + n, e.currentHp, e.tempHp, e.maxHp) : null;
+        if (res) { e.currentHp = res.currentHp; e.tempHp = res.tempHp; }
+        if (typeof _gmLogHpChange === 'function') _gmLogHpChange(e, before, (e.currentHp || 0) + (e.tempHp || 0), wasAbove, 0, null, label);
+        if (typeof _afterHpChange === 'function') _afterHpChange(e, wasAbove);
+    }
+    // Heal whoever a token is: on your tracker, or a player (or their companion) who isn't, on their sheet
+    function healToken(mapId, tokenId, n, label, from) {
+        let e = window._gmEntryForToken ? window._gmEntryForToken(mapId, tokenId) : null;
+        if (e && (window.gmInitiative || []).includes(e)) { healEntry(e, n, label); return true; }
+        let m = ((typeof _wNotes !== 'undefined' && _wNotes ? _wNotes.otherMaps : []) || []).find(x => x.id === mapId), t = m && (m.battleTokens || []).find(x => x.id === tokenId);
+        if (t && t.playerUid && t.type === 'player') { window._gmSendBuff && window._gmSendBuff(t.playerUid, { healHp: n, name: label, from: from || '' }); return true; }
+        if (t && t.playerUid && t.type === 'companion') { window._gmSendBuff && window._gmSendBuff(t.playerUid, { healCompHp: n, name: label, from: from || '' }); return true; }
+        if (typeof gmLog === 'function') gmLog({ gmOnly: true, kind: 'info', force: true, text: `${from || 'A player'}'s ${label}: ${t ? t.name || 'its target' : 'its target'} regains ${n} HP. It isn't on your tracker: heal it by hand.` });
+        return false;
+    }
+    // A player's healing that needs you: a target they picked, targets out of combat (not on your tracker), or one they left to you
+    window._gmHealEvent = function (uid, ev, casterName, caster) {
+        let n = parseInt(ev && ev.dmgTotal) || 0; if (!n) return;
+        let label = ev.label || 'a power';
+        if (ev.healPick || gmPicks(ev)) { window._gmAskTarget(uid, ev, casterName); return; }
+        if (ev.healTarget && ev.healTarget.tokenId) { healToken(ev.healTarget.mapId, ev.healTarget.tokenId, n, label, casterName); finish(); return; }
+        // Targets picked on the map: those on your tracker were healed with the caster's turn (js/apx-gm-screen.js
+        // _gmAreaResolve); without the caster on the tracker, or for a target that isn't, they're healed here
+        let tg = ev.targets && ev.targets.tokenIds && ev.targets.tokenIds.length ? ev.targets : ev.area && ev.area.tokenIds ? ev.area : null;
+        if (!tg) return;
+        let myTok = id => { let m = ((typeof _wNotes !== 'undefined' && _wNotes ? _wNotes.otherMaps : []) || []).find(x => x.id === tg.mapId), t = m && (m.battleTokens || []).find(x => x.id === id); return t && t.playerUid === uid ? t : null; };
+        tg.tokenIds.forEach(id => {
+            let t = myTok(id);
+            if (t && ((t.type === 'player' && ev.healSelf) || (t.type === 'companion' && ev.healComp))) return;   // (the player's own sheet did it)
+            let e = window._gmEntryForToken ? window._gmEntryForToken(tg.mapId, id) : null;
+            if (e && caster && (window.gmInitiative || []).includes(e)) return;   // (done with the caster's turn)
+            healToken(tg.mapId, id, n, label, casterName);
+        });
+        finish();
+    };
+    function finish() { window.renderInitiativeTracker?.(); if (typeof window._btRefreshAllOpenMaps === 'function') window._btRefreshAllOpenMaps(); window.saveWorldNotes?.(); }
+    // Ask the GM who a player's power was for (they picked "Someone else (my GM applies it)"): its healing and its buff land on them
+    window._gmAskTarget = async function (uid, ev, casterName) {
+        if (!window.APXDice || !APXDice.ask) return;
+        let n = ev.heal ? parseInt(ev.dmgTotal) || 0 : 0, b = ev.buff || null, label = ev.label || 'a power';
+        let opts = [], seen = new Set();
+        (window.gmInitiative || []).forEach(e => { if (e.currentHp !== null && e.currentHp <= 0 && e.faction !== 'player') return; seen.add(e.playerUid && !e.companionOf ? 'p:' + e.playerUid : e.id); opts.push(['e:' + e.id, gmName(e)]); });
+        (window.gmParty || []).forEach(p => { if (!p || !p.fileName || seen.has('p:' + p.fileName)) return; opts.push(['p:' + p.fileName, (p.summary && p.summary.name) || (p.state && p.state.name) || 'Player']); });
+        if (!opts.length) { if (typeof gmLog === 'function') gmLog({ gmOnly: true, kind: 'info', force: true, text: `${casterName || 'A player'}'s ${label}: they asked you to pick its target, but there's no one on your tracker or in your party.` }); return; }
+        opts = opts.slice(0, 16); opts[0][2] = 'pri';
+        let what = [n ? `${n} healing` : '', b ? window.apxPowerBuffText(b) : ''].filter(Boolean).join(' and ');
+        let a = await APXDice.ask(`${casterName || 'A player'}: ${label}`, `They left the target to you. Who gets it?${what ? ` (${what})` : ''}`, opts);
+        if (!a) { if (typeof gmLog === 'function') gmLog({ gmOnly: true, kind: 'info', force: true, text: `${casterName || 'A player'}'s ${label}: no target picked (apply it by hand if it landed).` }); return; }
+        if (a.startsWith('e:')) {
+            let e = (window.gmInitiative || []).find(x => x.id === a.slice(2)); if (!e) return;
+            if (n) healEntry(e, n, label);
+            if (b && !(e.faction === 'player' && e.playerUid === uid && !e.companionOf)) window._gmApplyBuff(e, b, casterName);
+            else if (b) window._gmSendBuff && window._gmSendBuff(uid, Object.assign({}, b, { from: casterName || '' }));
+        } else if (a.startsWith('p:')) {
+            let pu = a.slice(2);
+            if (n) window._gmSendBuff && window._gmSendBuff(pu, { healHp: n, name: label, from: casterName || '' });
+            if (b) window._gmSendBuff && window._gmSendBuff(pu, Object.assign({}, b, { from: casterName || '' }));
+        }
+        if (typeof gmLog === 'function') gmLog({ gmOnly: true, kind: 'info', force: true, text: `${casterName || 'A player'}'s ${label} goes to ${opts.find(o => o[0] === a)[1]}${what ? ` (${what})` : ''}.` });
+        finish();
     };
     // GM page: an NPC's attack roll gets its +1 to Attack rolls from a power (added to the roll's bonus)
     (function hookGmAtk(tries) {
@@ -382,4 +472,65 @@
         let t = list.find(o => 't' + o.id === a);
         if (t) window._gmApplyBuff(t, b, actor ? (window._gmGmName ? window._gmGmName(actor) : actor.name) : '');
     };
+
+    // ── Your area power's summary ──
+    // The GM's tracker works out an area power that caught two or more creatures and sends back one summary:
+    // each creature's save (roll and DC), the damage, Conditions, Wounds and who went down. It opens here once,
+    // updates as late rolls come in, and each NPC's save has a Luck button: anyone can spend a Luck Point on any
+    // d20, and the GM's tray rerolls it (you keep the lower roll against a foe, the higher for an ally).
+    window._apxSums = window._apxSums || {};
+    window.apxAreaSummary = function (e) {
+        let s = e && e.sum; if (!s || !s.id || !Array.isArray(s.rows)) return;
+        if ((s.at || e.t || 0) < Date.now() - 15 * 60 * 1000) return;   // (an old one, from before a reload)
+        let k = window._apxSums[s.id] || (window._apxSums[s.id] = { pending: {} });
+        k.sum = s; k.head = e.head || '';
+        if (k.closed) return;
+        draw(s.id);
+    };
+    function draw(id) {
+        let k = window._apxSums[id], s = k && k.sum; if (!s) return;
+        let esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+        if (window.apxInjectDialogStyles) window.apxInjectDialogStyles();
+        let back = document.getElementById('apxSum_' + id);
+        if (!back) {
+            back = document.createElement('div'); back.id = 'apxSum_' + id; back.className = 'apxdlg-back'; back.style.zIndex = 2147483200;
+            back.addEventListener('mousedown', ev => { if (ev.target === back) { k.closed = true; back.remove(); } });
+            document.body.appendChild(back);
+        }
+        let pts = parseInt((window.state || {}).luckPts) || 0;
+        let rows = s.rows.map(r => {
+            let v = r.save, chip = '';
+            if (v && v.total != null) chip = `<span style="font-size:.66rem;font-weight:800;padding:.05rem .35rem;border-radius:.3rem;background:${v.pass ? 'rgba(16,185,129,.18)' : 'rgba(239,68,68,.18)'};color:${v.pass ? '#6ee7b7' : '#fca5a5'}">${esc(v.attr)} save ${v.total} (d20 ${v.nat}) vs DC ${v.dc}: ${v.pass ? 'saved' : 'failed'}${v.luck ? ' · Luck used' : ''}</span>`;
+            let helps = v && (r.keep === 'higher' ? !v.pass : v.pass);   // (a foe that already failed: a reroll can't help you)
+            let luck = v && v.roll && !v.luck && helps ? (k.pending[r.id] ? '<span style="font-size:.65rem;color:#fde68a">Rerolling…</span>'
+                : `<button data-luck="${esc(r.id)}" ${pts > 0 ? '' : 'disabled'} title="${pts > 0 ? 'Spend a Luck Point: the GM\'s tray rerolls this save' : 'You have no Luck Points'}" style="font-size:.65rem;font-weight:800;padding:.1rem .4rem;border-radius:.3rem;border:1px solid #ca8a04;background:${pts > 0 ? '#422006' : 'transparent'};color:#fde68a;cursor:${pts > 0 ? 'pointer' : 'default'};opacity:${pts > 0 ? 1 : .45}">🍀 Luck: reroll</button>`) : '';
+            return `<div style="padding:.4rem 0;border-top:1px solid var(--c-border,#334155)">
+                <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap"><b style="font-size:.8rem">${esc(r.name)}</b>${chip}<span style="flex:1"></span>${luck}</div>
+                ${(r.lines || []).length ? `<div style="font-size:.72rem;color:var(--c-text-dimmer,#cbd5e1);margin-top:.15rem;line-height:1.4">${r.lines.map(esc).join('<br>')}</div>` : '<div style="font-size:.68rem;color:var(--c-text-dim,#94a3b8);margin-top:.15rem">Waiting on their roll…</div>'}
+            </div>`;
+        }).join('');
+        back.innerHTML = `<div class="apxdlg" style="width:min(480px,100%);max-height:85vh;overflow:auto">
+            <div class="apxdlg-title">${esc(s.label)}: what happened</div>
+            <div style="font-size:.7rem;color:var(--c-text-dim,#94a3b8);margin-bottom:.4rem">${s.rows.length} creature${s.rows.length === 1 ? '' : 's'}. This updates as their rolls come in; the same summary is one entry in your dice tray.</div>
+            ${rows}
+            <div style="font-size:.68rem;color:var(--c-text-dim,#94a3b8);margin:.5rem 0 .7rem">🍀 You have ${pts} Luck Point${pts === 1 ? '' : 's'}. Spending one on an NPC's save rerolls it in your GM's tray; you keep the lower roll against a foe (the higher for an ally).</div>
+            <div class="apxdlg-row"><button class="apxdlg-btn apxdlg-ok" data-close>Close</button></div></div>`;
+        back.querySelector('[data-close]').onclick = () => { k.closed = true; back.remove(); };
+        back.querySelectorAll('[data-luck]').forEach(b => b.onclick = () => spend(id, b.dataset.luck));
+    }
+    function spend(id, rowId) {
+        let k = window._apxSums[id], s = k && k.sum, r = s && s.rows.find(x => x.id === rowId), st = window.state;
+        if (!r || !r.save || !st || k.pending[rowId]) return;
+        let pts = parseInt(st.luckPts) || 0;
+        if (pts <= 0) { window.APXDice?.notify('You have no Luck Points left.', { kind: 'warn', open: true }); return; }
+        let ok = typeof window.apxOnRollEvent === 'function' ? window.apxOnRollEvent({ id: 'lf' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind: 'luckFoe', sum: s.id, row: r.id,
+            label: `${r.name}'s ${r.save.attr} save` }) : false;
+        if (ok === false) { window.APXDice?.notify('Your GM can\'t be reached right now, so no Luck Point was spent.', { kind: 'warn', open: true }); return; }
+        st.luckPts = pts - 1;
+        let li = document.getElementById('luckPtsInput'); if (li) li.value = st.luckPts;
+        window.scheduleAutoSave?.();
+        k.pending[rowId] = true;
+        window.APXDice?.notify(`You spent a Luck Point on ${r.name}'s ${r.save.attr} save (${st.luckPts} left). Your GM's tray rerolls it.`, { kind: 'note' });
+        draw(id);
+    }
 })();

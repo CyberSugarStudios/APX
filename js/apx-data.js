@@ -132,11 +132,11 @@
         // XP awarded for defeating an NPC scales by Tier, not TP -- a
         // separate progression from the TP-budget table above. Straight
         // from the book's Threat System table.
-        // (Updated Sept 24, 2026: 1 / 5 / 10 / 15 / 25 / 35, then +10 per Tier above 5.)
-        const NPC_TIER_XP = [1, 5, 10, 15, 25, 35];
+        // (Playtest 7, Dec 2026: 1 / 2 / 3 / 5 / 10 / 15, then +5 per Tier above 5.)
+        const NPC_TIER_XP = [1, 2, 3, 5, 10, 15];
         function npcXpForTier(tier) {
             if (tier <= 5) return NPC_TIER_XP[Math.max(0, tier)];
-            return 35 + 10 * (tier - 5);
+            return 15 + 5 * (tier - 5);
         }
         window.npcXpForTier = npcXpForTier;
 
@@ -780,15 +780,11 @@
         // Costly is a slider (GM sets the exact refund, -5 to -20).
 
         // ------------------------------------------------------------------
-        // XP bonuses a character gets on top of any XP grant.
-        //   category: 'combat' | 'discovery' | 'roleplay' | 'other'
-        //   Educated:  +1 on every XP gain
-        //   Expertise: +2 when the grant matches the category chosen for the perk
-        //   INT:       see apxXpIntBonus (rule pending — returns 0 until set)
-        // Used by BOTH the GM (preview) and the player's sheet (what's actually paid).
+        // XP bonuses a character gets on top of any XP grant. Since Playtest 7 there are none:
+        // INT no longer adds to XP, and the Educated and Expertise perks are gone from the rules
+        // (characters that had them got their XP back: js/apx-migrations.js). Kept so the GM's
+        // preview and the sheet still agree on what a grant pays.
         // ------------------------------------------------------------------
-        // Your INT modifier is added to every XP gain (a negative modifier never takes XP away).
-        // intMod: the live modifier when the caller knows it (sheet calc / GM party summary).
         // A Core Attribute score: the base set at creation (Point Buy / Standard Array) + ancestry +
         // what changed afterwards (attrAdj: Core Attributes bought with XP, Permanent Injuries). The
         // base stays what was set at creation, so the creation rules ("Point Buy: 7 of 7") stay right.
@@ -797,13 +793,6 @@
             return ((st.baseStats && st.baseStats[a]) || 5) + ((st.ancestry && st.ancestry.bonuses && st.ancestry.bonuses[a]) || 0) + ((st.attrAdj && st.attrAdj[a]) || 0);
         }
         window.apxAttrScore = apxAttrScore;
-        function apxXpIntBonus(st, category, base, intMod) {
-            if (typeof intMod !== 'number') {
-                let score = apxAttrScore(st, 'INT');
-                intMod = score - 5;
-            }
-            return Math.max(0, intMod);
-        }
         // A perk's rank counting General Perks gained free as a Racial (Ancestry) Bonus Perk too, so a racial copy
         // and ranks bought with XP stack everywhere a perk is read (the perk shop already counts both toward its max)
         function apxPerkRank(st, id) {
@@ -814,21 +803,7 @@
         }
         window.apxPerkRank = apxPerkRank;
         function apxXpBonus(st, category, base, intMod) {
-            st = st || {};
-            let parts = [];
-            if (apxPerkRank(st, 'gen_educated') > 0) parts.push({ label: 'Educated', amount: 1 });
-            if (apxPerkRank(st, 'gen_expertise') > 0) {
-                let ch = (st.perkChoices && st.perkChoices.gen_expertise) || {};
-                let racial = (st.ancestryBonusPerks || []).find(b => b && b.perkId === 'gen_expertise' && b.choice);
-                let choice = String(Object.values(ch).filter(Boolean)[0] || (racial && racial.choice) || '').toLowerCase();
-                let match = (category === 'combat' && choice.includes('combat')) ||
-                            (category === 'discovery' && choice.includes('discovery')) ||
-                            (category === 'roleplay' && choice.includes('role'));
-                if (match) parts.push({ label: 'Expertise', amount: 2 });
-            }
-            let intB = apxXpIntBonus(st, category, base, intMod) || 0;
-            if (intB) parts.push({ label: 'INT', amount: intB });
-            return { bonus: parts.reduce((a, p) => a + p.amount, 0), parts };
+            return { bonus: 0, parts: [] };
         }
         window.apxXpBonus = apxXpBonus;
         const XP_CATEGORY_LABELS = { combat: 'Combat', discovery: 'Discovery', roleplay: 'Role Play', session: 'Start Session', other: 'Other' };

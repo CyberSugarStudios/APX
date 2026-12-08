@@ -318,6 +318,32 @@
                 if (big.length) notes.push({ title: 'Consumables', text: `A consumable's damage or healing is capped at 8 dice now (it was 12). ${big.map(i => i.name).join(', ')} still work as they are; crafting one again needs 8 dice or fewer.` });
                 return notes;
             }
+        },
+        {
+            v: 15, label: 'Playtest 7 (Dec 2026)',
+            run(s) {
+                // Educated and Expertise left the rules (INT no longer adds to XP either): the XP spent on
+                // them comes back, unspent, and they come off the sheet. Nothing else changes.
+                let notes = [], back = 0, gone = [];
+                [['gen_educated', 'Educated'], ['gen_expertise', 'Expertise']].forEach(([id, name]) => {
+                    let r = parseInt((s.perks || {})[id]) || 0;
+                    if (r <= 0) return;
+                    let cost = 10 * r;
+                    back += cost; gone.push(name);
+                    delete s.perks[id];
+                    if (s.perkChoices) delete s.perkChoices[id];
+                    (s.xpLog = Array.isArray(s.xpLog) ? s.xpLog : []).unshift({ id: 'sp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) + id,
+                        type: 'refund', amount: cost, what: `${name} removed from the rules (refund)`, date: window.apxToday ? window.apxToday() : '', t: Date.now() });
+                });
+                if (back) {
+                    s.unspentXp = (parseInt(s.unspentXp) || 0) + back;
+                    s.spentXp = Math.max(0, (parseInt(s.spentXp) || 0) - back);
+                    notes.push({ title: gone.join(' and '), text: `${gone.join(' and ')} ${gone.length > 1 ? 'were' : 'was'} removed from the rules, along with INT's bonus to XP. The ${back} XP you spent on ${gone.length > 1 ? 'them' : 'it'} is back as unspent XP, to spend on something else.` });
+                }
+                let racial = (s.ancestryBonusPerks || []).filter(b => b && (b.perkId === 'gen_educated' || b.perkId === 'gen_expertise'));
+                if (racial.length) notes.push({ title: 'Your ancestry\'s free perk', text: `Your ancestry's free ${racial.map(b => b.perkId === 'gen_educated' ? 'Educated' : 'Expertise').join(' and ')} no longer does anything (removed from the rules). Pick another General Perk in its place in the Race Builder.` });
+                return notes;
+            }
         }
     ];
     // Joins identical inventory rows into one stack (worn items and part-used consumables stay apart)

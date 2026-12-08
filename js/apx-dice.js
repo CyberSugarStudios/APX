@@ -194,6 +194,7 @@
         .apxd-pool .go:disabled{opacity:.4;cursor:default}
         .apxd-pool .clr{background:none;border:none;color:var(--c-text-muted,#94a3b8);font-size:.67rem;font-weight:800;cursor:pointer}
         .apxd-card.log{padding:.3rem .5rem;border-left:3px solid var(--c-indigo,#6366f1);font-size:.74rem;line-height:1.35;color:var(--c-text-dimmer,#cbd5e1)}
+        .apxd-card.log .ll{margin:.12rem 0 0 .4rem;padding-left:.35rem;border-left:1px solid rgba(148,163,184,.35)}
         .apxd-card.log.k-dmg{border-left-color:#ef4444} .apxd-card.log.k-heal{border-left-color:#10b981}
         .apxd-card.log.k-wt{border-left-color:#f59e0b} .apxd-card.log.k-bleed{border-left-color:#b91c1c}
         .apxd-card.log.apxd-pin{border:1px solid #f59e0b;border-left-width:3px;background:rgba(245,158,11,.08)}
@@ -511,7 +512,9 @@
             let d = new Date(c.log.t || Date.now());
             let hh = d.getHours() % 12 || 12, mm = String(d.getMinutes()).padStart(2, '0');
             el.className = 'apxd-card log k-' + (c.log.kind || 'info');
-            el.innerHTML = `<span class="lt">${hh}:${mm}</span>${c.log.gmOnly ? '<span class="lg" title="Only you (the GM) see this">GM</span>' : ''}${esc(c.log.text)}${askBtnHtml(c.log)}`;
+            // (an area power's summary: its headline, then a line for each creature)
+            let body = Array.isArray(c.log.lines) && c.log.lines.length ? `<b>${esc(c.log.head || '')}</b>` + c.log.lines.map(l => `<div class="ll">${esc(l)}</div>`).join('') : esc(c.log.text);
+            el.innerHTML = `<span class="lt">${hh}:${mm}</span>${c.log.gmOnly ? '<span class="lg" title="Only you (the GM) see this">GM</span>' : ''}${body}${askBtnHtml(c.log)}`;
             el.querySelectorAll('[data-logchoice]').forEach(b => b.onclick = () => {
                 let ch = c.log.ask.choices[+b.dataset.logchoice];
                 tray.askDone[c.log.id] = ch;
@@ -814,6 +817,7 @@
                 if (pre === false) return;
                 if (pre && pre.note) apNote = [pre.warn ? 'fum' : 'info', pre.note, pre.tip || ''];
                 if (pre && pre.bonus) o = Object.assign({}, o, { bonus: (o.bonus || 0) + pre.bonus });
+                if (pre && pre.dmgMod) o = Object.assign({}, o, { dmgMod: (o.dmgMod || 0) + pre.dmgMod });   // (an NPC's Aim: +PER damage)
                 if (pre && pre.label) o = Object.assign({}, o, { label: pre.label });
             }
             let list = [tray.mode];
@@ -1206,17 +1210,29 @@
         APXDice.notify(`You spent an Omen die (${v}${adjTxt}) on another creature's roll.` + (window._pwOmenSent ? ' Your GM can apply it to that roll.' : ' Tell your GM which roll it replaces.'), { kind: 'note', open: true });
     }
     // An ally spent a Luck Point on one of your rolls: reroll its d20 (the same way your own Luck reroll does)
-    APXDice.applyAllyLuck = function (rollId, fromName) {
+    // opts.keep: 'lower' / 'higher': the one who spent it keeps whichever of the two rolls suits them (a player's
+    // Luck Point on an NPC's save, from their area power's summary); opts.quiet: no notification here.
+    // With opts, it answers { kept, nat, total } (kept: the reroll is the one used).
+    APXDice.applyAllyLuck = function (rollId, fromName, opts) {
         let c = cards.find(k => k.id === rollId); if (!c) return false;
         let p = (c.parts || []).find(x => x && x.r && Array.isArray(x.r.rolls) && !x.luckUsed);
         if (!p) return false;
         let m = c.gamble ? 'dis' : (p.origMode || 'normal');
+        let old = { r: p.r, omenAt: p.omenAt, omenAdj: p.omenAdj, badgeMode: p.badgeMode, total: p.total };
         p.luckUsed = true; p.luckAsked = null; p.luckFrom = fromName || 'An ally';
         p.r = d20(m); p.omenAt = undefined; p.omenAdj = 0; p.badgeMode = m;
         settleD20(p);
+        let kept = true;
+        if (opts && ((opts.keep === 'lower' && p.total > old.total) || (opts.keep === 'higher' && p.total < old.total))) {
+            let nat = p.nat, tot = p.total;
+            Object.assign(p, { r: old.r, omenAt: old.omenAt, omenAdj: old.omenAdj, badgeMode: old.badgeMode });
+            settleD20(p);
+            p.swapNote = `${p.luckFrom}'s Luck reroll: ${tot} (natural ${nat}); the first roll stands`;
+            kept = false;
+        }
         if (c._redo) c._redo(true); else renderCard(c);
-        APXDice.notify(`${p.luckFrom} spent a Luck Point for you: ${c.label || 'your roll'} is rerolled (natural ${p.nat}, total ${p.total}).`, { kind: 'note', open: true });
-        return true;
+        if (!(opts && opts.quiet)) APXDice.notify(`${p.luckFrom} spent a Luck Point for you: ${c.label || 'your roll'} is rerolled (natural ${p.nat}, total ${p.total}).`, { kind: 'note', open: true });
+        return opts ? { kept, nat: p.nat, total: p.total } : true;
     };
     // The ask went unanswered (or was withdrawn): the button comes back
     APXDice.clearLuckAsk = function (rollId) {
@@ -1250,7 +1266,7 @@
         build();
         let c = logCards[e.id];
         if (!c && (e.t || 0) <= clearedAt()) return;   // cleared entries stay cleared
-        if (c && c.log.text === e.text && c.log.kind === e.kind && !!c.log.ask === !!e.ask) return;
+        if (c && c.log.text === e.text && c.log.kind === e.kind && !!c.log.ask === !!e.ask && JSON.stringify(c.log.sum || null) === JSON.stringify(e.sum || null)) return;
         if (c) { c.log = e; renderCard(c); pinAsks(); return; }
         c = { log: e, parts: [] };
         logCards[e.id] = c;

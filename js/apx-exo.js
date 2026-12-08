@@ -3,9 +3,9 @@
 // ============================================================
 // A suit is bought (3,000 Currency) as a Juggernaut, a Phantom or a Conduit, is worn with your armor, and
 // holds up to 3 Integrated Systems from its framework's list. While it's worn and powered it changes the
-// sheet (js/apx-engine.js asks apxExoActive). A System Overload (a Critical Hit, or one hit over your Wound
-// Threshold) shuts it down until a 6 AP System Reboot (a Critical Hit that overloads it becomes a normal hit). Another
-// Critical Hit, or another hit over the Wound Threshold, while it's overloaded damages it: the suit takes that hit's
+// sheet (js/apx-engine.js asks apxExoActive). A System Overload (one hit over your Wound Threshold; a Critical Hit
+// alone doesn't) shuts it down until a 6 AP System Reboot (a Critical Hit that overloads it becomes a normal hit). Another
+// hit over the Wound Threshold while it's overloaded damages it: the suit takes that hit's
 // damage (it adds up), and it has to be repaired (Crafting Materials worth that damage: js/apx-repair.js) before it can
 // be rebooted. You can't wear a helmet in a suit.
 //   state.exoSuit = { frame: 'juggernaut'|'phantom'|'conduit', name, systems: [ids installed], owned: [ids ever bought],
@@ -240,7 +240,7 @@
                 vb.textContent = x.damaged ? 'Repair Exo-Suit' : x.overloaded ? 'Reboot Exo-Suit (6 AP)' : 'Overload Exo-Suit';
                 vb.title = x.damaged ? `Damaged while it was overloaded (${x.damage || 0} damage): it has to be repaired before a System Reboot. The repair takes Crafting Materials worth that damage`
                     : x.overloaded ? 'System Reboot: bring the suit back online'
-                    : 'A Critical Hit, or one hit over your Wound Threshold (caught automatically when you take damage), overloads the Power Core: the suit shuts down until a System Reboot (6 AP). A Critical Hit that overloads it becomes a normal hit';
+                    : 'One hit over your Wound Threshold (caught automatically when you take damage) overloads the Power Core; a Critical Hit alone doesn\'t, and one over your WT becomes a normal hit. The suit shuts down until a System Reboot (6 AP). A Critical Hit that overloads it becomes a normal hit';
                 vb.style.borderColor = x.overloaded && !x.damaged ? 'var(--c-emerald,#059669)' : '#dc2626';
                 vb.style.color = x.overloaded && !x.damaged ? 'var(--c-emerald-lt,#6ee7b7)' : '#fca5a5';
                 vb.onclick = () => x.damaged ? window.apxExoRepair() : x.overloaded ? window.apxExoReboot() : window.apxExoOverload();
@@ -310,7 +310,7 @@
             <div style="font-size:.68rem;font-weight:900;margin-top:.6rem">Integrated Systems (${sys.length}/${EXO.maxSystems})</div>
             ${sys.length ? sys.map(s => `<div style="margin-top:.3rem;border:1px solid #4a044e;border-radius:.35rem;padding:.3rem .45rem;background:rgba(74,4,78,.25)"><div style="font-size:.72rem;font-weight:800">${esc(s.name)}</div><div style="font-size:.64rem;color:#cbd5e1;line-height:1.35">${esc(s.desc)}</div></div>`).join('') : '<div style="font-size:.66rem;color:#94a3b8;margin-top:.2rem">None installed (Forge to add up to 3).</div>'}
             ${camo}
-            <div style="font-size:.62rem;color:#94a3b8;margin-top:.6rem;line-height:1.35">A Critical Hit, or one hit over your Wound Threshold, overloads the Power Core (Overload Exo-Suit in Vitals; a hit over your WT is caught automatically). Getting in or out takes 1 minute${x.frame === 'juggernaut' ? ' (6 AP in combat)' : ''}.</div>
+            <div style="font-size:.62rem;color:#94a3b8;margin-top:.6rem;line-height:1.35">One hit over your Wound Threshold overloads the Power Core (a Critical Hit alone doesn't; one that's over your WT becomes a normal hit). Overload Exo-Suit is in Vitals; a hit over your WT is caught automatically. Getting in or out takes 1 minute${x.frame === 'juggernaut' ? ' (6 AP in combat)' : ''}.</div>
             <div style="display:flex;gap:.4rem;justify-content:flex-end;margin-top:.7rem">
                 ${allowed ? _btn(B_CYAN, x.worn ? 'Leave Suit' : 'Enter Suit', 'window.apxExoWear()', '') : ''}
                 ${_btn(B_FUCH, allowed ? 'Forge' : 'Scrap…', "document.getElementById('apxExoDetails').remove();window.openExoForge()", '')}</div>
@@ -444,24 +444,25 @@
         window.apxRefreshHpInputs?.();
         save();
     };
-    // A Critical Hit, or a single hit over the Wound Threshold (the suit's, with Plating), overloads the Power Core (the
-    // Critical Hit becomes a normal hit: your GM's tracker takes its extra damage back). Another Critical Hit, or another
+    // A single hit over the Wound Threshold (the suit's, with Plating) overloads the Power Core; a Critical Hit alone doesn't (one
+    // over the WT becomes a normal hit: your GM's tracker takes its extra damage back). Another
     // hit over the Wound Threshold, while it's overloaded damages it: the suit takes that hit's damage (after DR), which
     // adds up, and the repair takes Crafting Materials worth it. It has to be repaired before a System Reboot.
     window.apxExoOnDamage = function (amount, wt, crit) {
         let st = window.state, x = st && st.exoSuit; if (!x || !x.worn || !window.apxExoAllowed()) return;
         let n = Math.max(0, parseInt(amount) || 0);
-        if (x.overloaded && (crit || n > (wt || 0))) {
+        // (only one hit over your Wound Threshold overloads it, or damages it once it's overloaded: a Critical Hit alone doesn't)
+        let over = (wt || 0) > 0 && n > wt;
+        if (x.overloaded && over) {
             let first = !x.damaged;
             x.damaged = true; x.damage = (parseInt(x.damage) || 0) + n;
-            let why = crit ? 'a Critical Hit' : `${n} damage, over your WT of ${wt}`;
+            let why = `${n} damage${crit ? ' (a Critical Hit)' : ''}, over your WT of ${wt}`;
             window.APXDice?.notify(`${x.name || 'Your Exo-Suit'} took ${why} while it was overloaded: ${first ? 'it\'s damaged' : 'more damage'} (${x.damage} in all). It has to be repaired (Crafting Materials worth ${x.damage} Cu) before a System Reboot can bring it back.`, { kind: 'warn', open: true });
             try { window.apxOnRollEvent?.({ id: 'exd' + Date.now().toString(36), kind: 'action', label: 'Exo-Suit damaged', text: `${st.name || 'A player'}'s overloaded Exo-Suit takes ${why}: ${x.damage} damage to the suit, to repair before a System Reboot.` }); } catch (e) { }
             save(); return;
         }
         if (!window.apxExoActive(st)) return;
-        if (crit) window.apxExoOverload('a Critical Hit', true);
-        else if ((amount || 0) > (wt || 0)) window.apxExoOverload(`${amount} damage, over your WT of ${wt}`);
+        if (over) window.apxExoOverload(`${n} damage${crit ? ' from a Critical Hit' : ''}, over your WT of ${wt}`, !!crit);
     };
     // Repairing a damaged suit: the Repair screen (js/apx-repair.js), Crafting Materials worth the damage it took. It's
     // still shut down after: a System Reboot (6 AP) brings it back

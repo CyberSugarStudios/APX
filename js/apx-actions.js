@@ -220,12 +220,26 @@
         addFx({ key: 'grapple', label: 'Grappling', short: pinned ? 'Pinning a creature (Staggered)' : 'Grappling a creature (Staggered)', until: 'hold',
             desc: pinned ? 'You hold a Pinned creature: Choke it (2 AP), or ✕ to let go (a Free Action).' : 'You hold a Grappled creature: Pin it (2 AP), or ✕ to let go (a Free Action). You\'re Staggered while you hold on.' });
     }
-    async function releaseGrapple(quiet) {
+    async function releaseGrapple(quiet, all) {
         let g = st().grappling; if (!g) return;
+        // Holding more than one: let go of one (your GM picks which on their tracker) or all
+        if (!quiet && !all && (parseInt(g.n) || 1) > 1 && window.APXDice && APXDice.ask) {
+            let ans = await APXDice.ask('Let Go', `You're holding ${g.n} creatures.`, [['one', 'Let go of one', 'pri'], ['all', 'Let go of all of them']]);
+            if (!ans) return false;
+            if (ans === 'one') {
+                g.n = (parseInt(g.n) || 2) - 1; if ((parseInt(g.pinN) || 0) > g.n) g.pinN = g.n;
+                grappleEv('release', { text: `${st().name || 'A player'} lets go of one of the creatures they hold.` }); note(`You let go of one: still holding ${g.n}.`);
+                refresh(); return;
+            }
+            st().grappling = null; st().turnFx = fx().filter(e => e.key !== 'grapple');
+            if (g.stag) await setCond('staggered', false);
+            grappleEv('release', { all: true, text: `${st().name || 'A player'} lets go of all of them.` }); note('You let go: the grapples end.');
+            refresh(); return;
+        }
         st().grappling = null;
         st().turnFx = fx().filter(e => e.key !== 'grapple');
         if (g.stag) await setCond('staggered', false);
-        if (!quiet) { grappleEv('release', { text: `${st().name || 'A player'} lets go.` }); note('You let go: the grapple ends.'); }
+        if (!quiet) { grappleEv('release', { all: true, text: `${st().name || 'A player'} lets go.` }); note('You let go: the grapple ends.'); }
         refresh();
     }
     window.apxReleaseGrapple = releaseGrapple;
@@ -249,6 +263,14 @@
         };
         w._apxFx = true; window.apxResetAp = w;
     }
+    // An attack that isn't a weapon's (a power's attack roll): Fight Defensively drops to +2, maneuvers that last until you attack end
+    window.apxMarkAttacked = function () {
+        if (!st()) return;
+        st().apxAttackedTurn = true;
+        fx().forEach(e => { if (e.key === 'defensive') e.attacked = true; });
+        st().turnFx = fx().filter(e => e.until !== 'attack');
+        refresh();
+    };
     function hookAttacks() {
         let orig = window.apxBeforeAttack;
         if (typeof orig !== 'function' || orig._apxFx) return;
@@ -314,6 +336,24 @@
             perk: true, hidden: () => ((st().perks || {}).str_brute || 0) < 5,   // (a perk's own action: Martial Arts doesn't make it cheaper)
             requires: () => groundStrikeUsed() ? 'Already used this turn.' : (heavyWeapons().length || st().grappling) ? '' : 'You need a Heavy weapon (or a creature you\'re grappling).',
             auto: () => groundStrike() },
+        { g: 'Combat Maneuvers', name: 'Tactician (swap places)', cost: 2, tip: 'Tactician Rank 1, once per combat: distract a creature to give an ally a tactical advantage. The ally and that creature swap places in the initiative order, and the ally is no longer Surprised.',
+            perk: true, hidden: () => ((st().perks || {}).int_tactician || 0) < 1,
+            requires: () => {
+                let ct = window._pwCombatTurn, me = window.apxAuth && window.apxAuth.user && window.apxAuth.user.uid;
+                if (!window._pwCombatCode || !ct || !ct.id) return 'Only in combat.';
+                if (me && (ct.tacUsed || []).includes(me)) return 'Already used this combat.';
+                return Array.isArray(ct.order) && ct.order.length ? '' : 'Waiting on your GM\'s initiative order.';
+            },
+            auto: () => new Promise(res => {
+                let ct = window._pwCombatTurn || {}, myName = st().name || '';
+                let order = (ct.order || []).map(r => Object.assign({}, r, { me: r.name === myName }));
+                window.apxTacticianDialog({ rank: 1, order }, v => {
+                    if (!v) { res(false); return; }
+                    window.apxOnRollEvent?.({ id: 'tacm' + Date.now().toString(36), kind: 'tactician', rank: 1, mid: true, a: v.a, b: v.b, label: 'Tactician' });
+                    note('Tactician: swap sent to your GM.');
+                    res(true);
+                });
+            }) },
         { g: 'Combat Maneuvers', name: 'Disengage', cost: 2, tip: 'Your movement doesn\'t provoke attacks of opportunity until the end of your turn.',
             auto: () => addFx({ key: 'disengage', label: 'Disengage', short: 'Disengaged', until: 'turn', desc: 'Your movement doesn\'t provoke attacks of opportunity this turn.' }) },
         { g: 'Combat Maneuvers', name: 'Power Attack', cost: 2, extra: '+ attack', tip: 'Declare before your next melee attack (it also costs its own AP): on a hit, add your STR modifier to the damage.',
@@ -340,6 +380,14 @@
             auto: async () => {
                 rollSkill('Athletics', 'STR', 'Grapple: STR (Athletics)');
                 if (!(await wonContest('Grapple', 'Won: it\'s Grappled'))) { note('Grapple: they slipped your grip.'); return; }
+                // A creature per hand (four arms: four): with a hand to spare you keep hold of the others
+                let g0 = st().grappling, hands = window.calcTotalHands ? window.calcTotalHands() : 2;
+                if (g0 && (parseInt(g0.n) || 1) < hands) {
+                    g0.n = (parseInt(g0.n) || 1) + 1; holdFx(!!g0.pinned);
+                    grappleEv('grapple', { staggered: true, text: `${st().name || 'A player'} grapples another creature (holding ${g0.n}).` });
+                    note(`Grappled! You're holding ${g0.n} creatures (one per hand).`);
+                    return;
+                }
                 if (st().grappling) await releaseGrapple(true);
                 // Brute Rank 2: not Staggered while grappling
                 let brute = ((st().perks || {}).str_brute || 0) >= 2;
@@ -351,10 +399,11 @@
                 note(brute ? 'Grappled! (Brute: you aren\'t Staggered.)' : 'Grappled! You\'re Staggered while you hold on (moving costs double AP, no Aim).');
             } },
         { g: 'Combat Maneuvers', name: 'Pin', cost: 2, tip: 'On a creature you\'re grappling: contested STR (Athletics) again. On a win it\'s Pinned: also Restrained and Prone.',
-            requires: () => st().grappling ? (st().grappling.pinned ? 'It\'s already Pinned.' : '') : 'You aren\'t grappling anyone.',
+            requires: () => st().grappling ? ((parseInt(st().grappling.pinN) || (st().grappling.pinned ? 1 : 0)) >= (parseInt(st().grappling.n) || 1) ? (st().grappling.n > 1 ? 'They\'re all Pinned.' : 'It\'s already Pinned.') : '') : 'You aren\'t grappling anyone.',
             auto: async () => {
                 rollSkill('Athletics', 'STR', 'Pin: STR (Athletics)');
                 if (!(await wonContest('Pin', 'Won: it\'s Pinned'))) { note('Pin: it kept its footing (still Grappled).'); return; }
+                st().grappling.pinN = (parseInt(st().grappling.pinN) || (st().grappling.pinned ? 1 : 0)) + 1;
                 st().grappling.pinned = true; holdFx(true);
                 grappleEv('pin', { text: `${st().name || 'A player'} pins the creature.` });
             } },
@@ -450,7 +499,7 @@
                     s.conditions = (s.conditions || []).filter(c => !['grappled', 'restrained', 'prone', 'pinned', 'grabbed'].includes(c));
                     // held by someone: their grapple ends (your GM's tracker lets go); holding someone: no limbs to hold them with
                     if (held) grappleEv('escape', { text: `${s.name || 'A player'} condenses out of the grapple (Composite Form).` });
-                    if (s.grappling) await releaseGrapple();
+                    if (s.grappling) await releaseGrapple(false, true);
                     let nm = id => ((typeof CONDITIONS !== 'undefined' ? CONDITIONS : []).find(c => c.id === id) || {}).name || id;
                     note(`You condense into your limbless form: one Size smaller, immune to Grappled, Restrained and Prone${had.length ? ` (no longer ${had.map(nm).join(', ')})` : ''}. No armor, weapons or fine manual dexterity until you shift back; unarmed attacks still work.`);
                 }

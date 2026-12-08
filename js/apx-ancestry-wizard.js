@@ -788,7 +788,7 @@
 
         window.openAncBonusPerkModal = function() {
             let alreadyChosen = window.state.ancestryBonusPerks.map(bp => bp.perkId);
-            let genPerks = PERKS_DB.filter(p => p.attr === 'GEN').filter(p => {
+            let genPerks = PERKS_DB.filter(p => p.attr === 'GEN' && !p.retired).filter(p => {
                 let timesChosen = alreadyChosen.filter(id => id === p.id).length;
                 if (timesChosen === 0) return true;
                 return p.max > timesChosen; // only offer again if it can still be taken further

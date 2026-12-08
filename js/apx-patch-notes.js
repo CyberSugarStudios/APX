@@ -11,6 +11,87 @@
     'use strict';
 
     const NOTES = [{
+        version: 'v2026.12.7.2137',
+        released: '2026-12-07T21:37:00',
+        releasedText: 'December 7, 2026 · 9:37 PM',
+        title: 'Playtest 7: Cleaner Combat, Fairer XP',
+        intro: 'Straight from our seventh playtest: INT no longer adds to XP and creatures give less of it, area powers report in one summary (with Luck on the enemy\'s save), the GM can run initiative in any order and track Legendary creatures, grapples use every hand, Exo-Suits overload only on a hit over the Wound Threshold, and a batch of fixes for healing, consumables and the battle map.',
+        index: [
+            ['XP', [
+                'INT no longer adds to XP from any source, and the Educated and Expertise perks are gone. A character that had them gets that XP back, unspent, the first time it opens (nothing else on it changes).',
+                'Defeated creatures give less XP, by their Threat Tier: 1, 2, 3, 5, 10 and 15 XP for Tiers 0 to 5.'
+            ]],
+            ['Combat', [
+                'Area powers that catch a crowd send one summary instead of a flood of notifications. Whoever used it gets a popup with everyone\'s save, damage and Conditions, and can spend a Luck Point to have the GM reroll an NPC\'s save.',
+                'The GM can reorder initiative freely (Free order), and Next Turn offers to Start Combat when the fight hasn\'t started.',
+                'Legendary AP, Legendary Resistances and Lair Actions are tracked on the initiative tracker. NPCs can Aim with ranged weapons.',
+                'A creature can grapple one creature per hand (four with four arms) and keeps holding the others when it lets go of one.',
+                'Exo-Suits only overload on a hit over the wearer\'s Wound Threshold; a Critical Hit alone no longer does.',
+                'Medium Ammo now slows what it hits (−1 Speed until the end of its next turn).'
+            ]],
+            ['Powers & consumables', [
+                'A power or consumable used on several creatures gives each its own effect, so drinking an Invisibility and then giving one to an ally no longer ends yours.',
+                'Healing lands by itself on whoever you pick, the GM sees your consumables\' rolls, and "Someone else (my GM applies it)" asks the GM who it\'s for.',
+                'Fighting Offensively and Defensively count for powers with an attack roll.'
+            ]],
+            ['Maps', [
+                'Lasting power effects on the map show a small name tag; click it for the details.',
+                'Area Circles only go down while + Area is on, so a stray click adds nothing. Double-clicking a token opens its stat block again, and you can pick up your token when it stands over a dead creature.'
+            ]]
+        ],
+        sheet: [
+            ['XP & perks', [
+                'INT no longer adds to the XP you\'re granted, and Educated and Expertise are gone: the XP you spent on them is back as unspent XP (your XP Log shows the refund).'
+            ]],
+            ['Powers & consumables', [
+                'One summary for an area power: when yours catches two or more creatures, a popup shows each one\'s save (roll and DC), damage, Conditions and Wounds, updating as their rolls come in. 🍀 Luck: reroll on an NPC\'s save spends a Luck Point and your GM\'s tray rerolls it; you keep the lower roll against a foe, the higher for an ally.',
+                'Every other player sees that power as one entry in their dice tray, not a line per creature.',
+                'Used on more than one creature, a power or consumable gives each of them its own effect: using it on an ally no longer ends it on you.',
+                'Healing powers and consumables ask who they\'re for and heal them straight away: you, your Loyal Companion, a creature on the map, or Someone else (your GM picks).',
+                'Fighting Offensively and Fighting Defensively now count for powers with an attack roll.'
+            ]],
+            ['Combat', [
+                'Grapple more than one creature: one per hand (four with Polymelia). Release asks whether to let go of one or all of them, and Pin works on any of them.',
+                'Tactician (swap places) is in your Combat Maneuvers during a fight, in case the start-of-combat window passed you by.',
+                'An initiative that uses INT (Tactician) stays on INT instead of going back to AGI or PER.',
+                'Medium Ammo that hits you takes 1 Speed until the end of your next turn; your sheet shows it and gives it back.',
+                'Exo-Suits: only a hit over your Wound Threshold overloads the suit. A Critical Hit alone doesn\'t, and one that\'s over your WT becomes a normal hit. A shut-down Juggernaut that leaves you Overburdened says so.'
+            ]],
+            ['Maps', [
+                'A lasting power effect (a zone, hazardous ground, a wall) shows a small name tag; click it for who made it, its damage and how many turns are left.',
+                'Your token standing over a dead creature can be picked up and moved again (the body no longer opens its picture instead).'
+            ]]
+        ],
+        gm: [
+            ['XP', [
+                'INT no longer adds to any XP grant, and creature XP is by Threat Tier: 1, 2, 3, 5, 10 and 15 XP for Tiers 0 to 5 (5 more for each Tier above that). Start Session is a flat 5 XP.'
+            ]],
+            ['Initiative', [
+                'Free order (beside the tracker): the arrows move any creature anywhere in the order, before or during a fight, and Start Combat keeps your order. Saved with the fight.',
+                'Next Turn before Start Combat asks whether to start combat (or just move the turn on).',
+                'Legendary creatures: Legendary AP pips (refilled at the start of its turn, spent by attacks off its turn when its own AP can\'t pay), Legendary Resistance diamonds and a Lair button (3 Legendary AP, once a round) on the tracker card.',
+                'Tactician choices reach players who missed the start of combat, and a player can use Tactician (swap places) mid-fight.'
+            ]],
+            ['NPCs', [
+                'Aim (+PER) on an NPC\'s ranged weapons: ticked, its attacks add its PER to hit and damage and cost 2 AP more. Stays on until you untick it.',
+                'Grapples: one creature per hand, and the others stay held. Pin, Choke, Slam and Let Go ask which one.',
+                'Choke and Slam report the right result: an Undead destroyed by a choke no longer reads as the earlier critical hit, and its destroy message says why.',
+                'A Loyal Companion\'s attacks from the owner\'s sheet roll and report the same as from its stat block.',
+                'Medium Ammo slows what it hits (−1 Speed until the end of its next turn), players included; a Cold elemental critical hit does too.',
+                'Exo-Suits, NPCs\' and players\': one hit over the wearer\'s Wound Threshold overloads the suit; a Critical Hit alone doesn\'t.'
+            ]],
+            ['Powers & consumables', [
+                'Area powers: when one catches two or more creatures, your tray shows every line as before, but your players get one entry that updates in place. The player who used it gets a summary popup, and a Luck Point they spend on an NPC\'s save rerolls it in your tray (keeping the lower roll against a foe); a save that now fails takes the rest of the damage and its Conditions.',
+                'Players\' consumables show their rolls in your tray, healing lands on the creature it was for, and "Someone else (my GM applies it)" asks you who.'
+            ]],
+            ['Maps', [
+                '+ Area (map header): Area Circles only go down while it\'s on.',
+                'Lasting power effects show a small name tag instead of all their details; click it for them, with End this power.',
+                'Double-clicking an NPC token opens its stat block again (tokens linked to a stat block only by their stat block failed before).',
+                'Dead and downed creatures lie under the tokens standing over them, so those can still be picked up.'
+            ]]
+        ]
+    }, {
         version: 'v2026.10.28.1001',
         released: '2026-10-28T10:01:00',
         releasedText: 'October 28, 2026 · 10:01 AM',

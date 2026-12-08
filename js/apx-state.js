@@ -2,7 +2,7 @@
 // APX Character Sheet — Core State & Generic UI Plumbing
 // ============================================================
 // Build version: year.month.day.HHMM (24-hr, update each release)
-window.APX_VERSION = 'v2026.10.28.1001';
+window.APX_VERSION = 'v2026.12.7.2137';
 
         window.state = getInitialState();
 
@@ -224,8 +224,10 @@ window.APX_VERSION = 'v2026.10.28.1001';
             window.updateState('initStat', stat);
             window.syncInitStatCheckboxes();
         };
-        window.syncInitStatCheckboxes = function() {
-            if (window.state.initStat === 'INT' && !calc.useIntInit) {
+        // revert: only from recalculateMath, where calc is this character's, just worked out. (Loading a character ran this
+        // with the numbers from before it was recalculated, so Tactical Mind looked missing and INT went back to AGI.)
+        window.syncInitStatCheckboxes = function(revert) {
+            if (revert === true && window.state.initStat === 'INT' && !calc.useIntInit) {
                 // Tactical Mind was removed (perk sold, undo, etc.) while INT
                 // was selected -- revert rather than silently keep using an
                 // Initiative stat the character can no longer actually use.

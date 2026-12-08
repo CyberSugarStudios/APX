@@ -960,7 +960,7 @@ window.removeFromInitiative = function(id, opts) {
     let idx = window.gmInitiative.findIndex(e => e.id === id);
     if (idx === -1) return;
     // A grapple ends when either creature leaves the fight
-    try { let gone = window.gmInitiative[idx]; if (gone.grappling) { let t = _gmEntryById(gone.grappling); if (t) _gmEndGrapple(t, `${_gmPublicName(gone)} is out of the fight`); } if (gone.grappledBy) _gmEndGrapple(gone, null, true); } catch (e) { console.warn('Grapple end:', e); }
+    try { let gone = window.gmInitiative[idx]; if (gone.grappling) _gmHeld(gone).map(_gmEntryById).forEach(t => { if (t) _gmEndGrapple(t, `${_gmPublicName(gone)} is out of the fight`); }); if (gone.grappledBy) _gmEndGrapple(gone, null, true); } catch (e) { console.warn('Grapple end:', e); }
     let wasCurrent = (idx === window.gmCurrentTurnIdx) && window.gmCombatStarted;
     if (opts?.dead) {
         // (its loot first: a named NPC's own loot is found through its token, which marking it dead unlinks)
@@ -1393,6 +1393,51 @@ function _gmPublicName(entry) {
 // A fight is on when combat has started, or creatures are already in the tracker (damage before "Start Combat" counts)
 function _gmFightOn() { return !!window.gmCombatStarted || (window.gmInitiative || []).length > 0; }
 window._gmFightOn = _gmFightOn;
+// ── One summary for a power that hits a crowd ──
+// While an area power is worked out, what it does to each target (its save, damage, Conditions, Wounds,
+// going down) is gathered by target. Players get it as ONE combat-log entry, updated in place as late rolls
+// come in, instead of a line each; the GM's own tray still shows every line. A player who used it also gets a
+// popup with all of it, and a Luck button on each NPC's save (anyone can spend a Luck Point on any d20).
+window._gmAreaSums = window._gmAreaSums || {};
+let _gmLogCtx = null;   // { sumId, row }: the area power (and target) being worked out right now
+function _gmNewSum(attacker, label, rows) {
+    let id = 'as' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    let uid = attacker && attacker.faction === 'player' ? (attacker.companionOf || attacker.playerUid || null) : (attacker && attacker.companionOf) || null;
+    let side = attacker ? _gmSide(attacker) : null;
+    let s = { id, t: Date.now(), label: label || 'a power', by: attacker ? _gmPublicName(attacker) : 'Someone', uid, misc: [],
+        rows: rows.map(r => ({ id: r.e.id, name: _gmPublicName(r.e), npc: !r.player, keep: side && _gmSide(r.e) === side ? 'higher' : 'lower', lines: [], save: null })) };
+    window._gmAreaSums[id] = s;
+    let ids = Object.keys(window._gmAreaSums); if (ids.length > 12) ids.slice(0, ids.length - 12).forEach(k => delete window._gmAreaSums[k]);
+    return s;
+}
+function _gmInSum(sumId, row, fn) {
+    if (!sumId || !window._gmAreaSums[sumId]) return fn();
+    let prev = _gmLogCtx; _gmLogCtx = { sumId, row: row || null };
+    try { return fn(); } finally { _gmLogCtx = prev; }
+}
+function _gmSumSave(sumId, row, save) {
+    let s = window._gmAreaSums[sumId], r = s && s.rows.find(x => x.id === row);
+    if (r) r.save = Object.assign({}, r.save || {}, save);
+}
+// A logged line that belongs to a summary: kept with its target (replaced when the same entry is updated)
+function _gmSumLine(e) {
+    let s = window._gmAreaSums[e.grp]; if (!s) return;
+    let hold = (e.grpRow && s.rows.find(r => r.id === e.grpRow)) || null, list = hold ? hold.lines : s.misc;
+    let i = list.findIndex(l => l.id === e.id);
+    if (e._noPub) { if (i >= 0) list.splice(i, 1); return; }
+    let l = { id: e.id, text: e.pubText || e.text };
+    if (i >= 0) list[i] = l; else list.push(l);
+    s.t2 = Date.now();
+}
+function _gmSumPub(s) {
+    let rows = s.rows.filter(r => r.lines.length || r.save);
+    let lines = rows.map(r => r.lines.map(l => l.text).join(' ')).filter(Boolean).concat(s.misc.map(l => l.text));
+    let head = `${s.by}'s ${s.label} (${rows.length} creature${rows.length === 1 ? '' : 's'})`;
+    return { id: s.id, t: s.t, kind: 'info', text: head + ': ' + lines.join(' '), head, lines, ask: null,
+        sum: s.uid ? { id: s.id, uid: s.uid, label: s.label, at: s.t,
+            rows: rows.map(r => ({ id: r.id, name: r.name, keep: r.keep, lines: r.lines.map(l => l.text), save: r.save ? Object.assign({}, r.save, { roll: r.npc ? (r.save.roll || null) : null }) : null })) } : null };
+}
+window._gmSumPub = _gmSumPub;
 function gmLog(e) {
     if (!e || (!_gmFightOn() && !e.force)) return null;
     e.id = e.id || 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1407,6 +1452,9 @@ function gmLog(e) {
     if (!e.gmOnly && !window.gmCombatStarted && !e.ask && !/^(loot|xp)$/.test(e.kind || '')) {
         if (e.pubSummary) shown.pubText = e.pubSummary; else shown._noPub = true;
     }
+    // (part of an area power's summary: the players get it inside that one entry)
+    if (_gmLogCtx && !shown.grp && !shown.gmOnly && !shown.ask) { shown.grp = _gmLogCtx.sumId; shown.grpRow = _gmLogCtx.row; }
+    if (shown.grp) _gmSumLine(shown);
     // gmText: what the GM sees (players get text)
     if (window.APXDice && window.APXDice.logEntry) window.APXDice.logEntry(shown.gmText ? Object.assign({}, shown, { text: shown.gmText }) : shown);
     if (!e.gmOnly) _gmPublishLogSoon();
@@ -1418,7 +1466,14 @@ function _gmPublishLogSoon() {
     _gmLogPubT = setTimeout(() => {
         let code = _gmInviteCode();
         if (!code || !window.apxAuth?.enabled || typeof window.apxAuth.publishCombatLog !== 'function') return;
-        let pub = window.gmCombatLog.filter(x => !x.gmOnly && !x._noPub).slice(-40).map(x => ({ id: x.id, t: x.t, text: x.pubText || x.text, kind: x.kind || 'info', ask: x.ask || null }));
+        // (an area power's lines: one entry, where its first line was)
+        let pub = [], grps = new Set();
+        window.gmCombatLog.filter(x => !x.gmOnly && !x._noPub).forEach(x => {
+            let sm = x.grp && window._gmAreaSums[x.grp];
+            if (sm) { if (!grps.has(x.grp)) { grps.add(x.grp); pub.push(_gmSumPub(sm)); } return; }
+            pub.push({ id: x.id, t: x.t, text: x.pubText || x.text, kind: x.kind || 'info', ask: x.ask || null });
+        });
+        pub = pub.slice(-40);
         window.apxAuth.publishCombatLog(code, pub, _gmLogSession, window._gmLastNpcAtk || null).catch(err => console.warn('Combat log:', err.message));
     }, 400);
 }
@@ -1615,6 +1670,9 @@ window._gmAreaResolve = function(attacker, info) {
     }
     let heal = !!info.heal;
     if (heal) save = null;
+    // (healing the player's own sheet already gave them, or their Loyal Companion: not again here)
+    if (heal && attacker && attacker.faction === 'player' && attacker.playerUid) rows = rows.filter(r => !(info.healSelf && r.e === attacker) && !(info.healComp && r.e.companionOf === attacker.playerUid));
+    if (!rows.length) return;
     rows.forEach(r => {
         r.player = !!(r.e.faction === 'player' && r.e.playerUid && !r.e.companionOf);
         r.bonus = save ? _gmSaveBonus(r.e, save.attr) : null;
@@ -1653,7 +1711,9 @@ window._gmAreaResolve = function(attacker, info) {
         box.querySelectorAll('[data-row]').forEach(cb => { rows[+cb.dataset.row].on = cb.checked; });
         close();
         let picked = rows.filter(r => r.on && window.gmInitiative.includes(r.e));
-        picked.forEach(r => {
+        // (two or more targets: what happens goes into one summary)
+        let sum = picked.length > 1 ? _gmNewSum(attacker, label, picked) : null;
+        picked.forEach(r => _gmInSum(sum && sum.id, r.e.id, () => {
             // (those it ends: gone whatever the save)
             if (r.util && info.ends && info.ends.length && window._gmPowerEnds) window._gmPowerEnds(r.e, info.ends, label);
             let rTot = amtOf(r), rHalf = halfOf(r);
@@ -1678,9 +1738,10 @@ window._gmAreaResolve = function(attacker, info) {
             let full = !rTot && rWhat ? `is ${rWhat}` : rWhat ? `takes the full damage and is ${rWhat}` : 'takes the full damage', fullInf = !rTot && rWhat ? `be ${rWhat}` : rWhat ? `take the full damage and be ${rWhat}` : 'take the full damage';
             let item = { attr: save.attr || 'AGI', dc: save.dc, cond: r.util && fx && fx.conds[0] || null, why: label, saveKind: save.kind, pfx: r.util ? rec : null,
                 fail: full, failInf: fullInf, area: { total: rTot || 0, half: rHalf, kind: save.kind, deal, dealt: null } };
+            if (sum) { item.sumId = sum.id; item.sumRow = r.e.id; }
             if (r.player) _gmAskSave(r.e, item);
             else _gmRollNpcSave(r.e, item);
-        });
+        }));
         window.renderInitiativeTracker();
         if (typeof window._btRefreshAllOpenMaps === 'function') window._btRefreshAllOpenMaps();
         if (typeof window.saveWorldNotes === 'function') window.saveWorldNotes();
@@ -1693,7 +1754,10 @@ window._gmAreaResolve = function(attacker, info) {
 function _gmAreaSaveDamage(entry, item, pass, again) {
     let a = item.area, amt = pass ? (a.kind === 'halves' ? a.half : 0) : a.total;
     if (again) {
-        if (a.dealt !== amt) gmLog({ gmOnly: true, kind: 'info', force: true, text: `${_gmGmName(entry)}'s reroll changes ${item.why}'s damage from ${a.dealt} to ${amt}: adjust their HP by hand.` });
+        if (a.dealt === amt) return;
+        // (a reroll that failed the save after all: the rest of the damage now)
+        if (amt > (a.dealt || 0) && window.gmInitiative.includes(entry)) { let more = amt - (a.dealt || 0); a.dealt = amt; a.deal(entry, more); return; }
+        gmLog({ gmOnly: true, kind: 'info', force: true, text: `${_gmGmName(entry)}'s reroll changes ${item.why}'s damage from ${a.dealt} to ${amt}: adjust their HP by hand.` });
         return;
     }
     a.dealt = amt;
@@ -1742,6 +1806,42 @@ function _gmRemoveCondition(entry, condId) {
     else if (window._gmRemoveEntryCondition) window._gmRemoveEntryCondition(entry.id, condId);
 }
 let _gmGrappleBusy = false;
+// A creature can hold one creature per hand (four arms: four). grappler.grappleIds lists them all;
+// grappler.grappling stays the latest one (older saves and the rest of the page read that)
+function _gmHeld(g) {
+    if (!g) return [];
+    let ids = Array.isArray(g.grappleIds) && g.grappleIds.length ? g.grappleIds.slice() : (g.grappling ? [g.grappling] : []);
+    if (g.grappling && !ids.includes(g.grappling)) ids.push(g.grappling);
+    return ids.filter((id, i) => ids.indexOf(id) === i && _gmEntryById(id));
+}
+function _gmSetHeld(g, ids) {
+    if (!g) return;
+    ids = (ids || []).filter((id, i) => id && ids.indexOf(id) === i);
+    if (ids.length > 1) g.grappleIds = ids; else delete g.grappleIds;
+    g.grappling = ids.length ? ids[ids.length - 1] : null;
+}
+function _gmGrappleHands(g) {
+    let n = 2;
+    try {
+        if (g.faction === 'player' && !g.companionOf) {
+            let pm = (window.gmParty || []).find(p => p.fileName === g.playerUid), tr = (pm && pm.state && pm.state.ancestry && pm.state.ancestry.traits) || [];
+            let extra = 0; tr.forEach(id => { let d = (typeof ANCESTRY_TRAITS !== 'undefined' ? ANCESTRY_TRAITS : []).find(t => t.id === id); if (d && d.extraArms) extra = Math.max(extra, d.extraArms); });
+            n = 2 + extra;
+        } else {
+            let sb = _gmNpcSb(g) || (g.companionOf && typeof gmCompanionSb === 'function' ? gmCompanionSb((window.gmParty || []).find(p => p.fileName === g.companionOf)) : null);
+            if (sb && sb.hands != null) n = parseInt(sb.hands) || 0;
+        }
+    } catch (e) { }
+    return Math.max(1, n);
+}
+window._gmHeld = _gmHeld;
+// Which of the creatures it holds (asks when there's more than one)
+async function _gmPickHeld(g, title, filterFn) {
+    let L = _gmHeld(g).map(_gmEntryById).filter(e => e && (!filterFn || filterFn(e)));
+    if (L.length <= 1 || !window.APXDice || !APXDice.ask) return L[0] || null;
+    let ans = await APXDice.ask(title, `${_gmGmName(g)} is holding ${L.length} creatures.`, L.map((e, i) => [e.id, _gmGmName(e), i ? '' : 'pri']));
+    return ans ? _gmEntryById(ans) : null;
+}
 function _gmStartGrapple(grappler, target, pin, opts) {
     if (!grappler || !target || grappler === target) return;
     // A condensed Composite Form can't be held
@@ -1750,8 +1850,11 @@ function _gmStartGrapple(grappler, target, pin, opts) {
     _gmGrappleBusy = true;
     try {
         if (target.grappledBy && target.grappledBy !== grappler.id) _gmEndGrapple(target, null, true);
-        if (grappler.grappling && grappler.grappling !== target.id) { let old = _gmEntryById(grappler.grappling); if (old) _gmEndGrapple(old, null, true); }
-        target.grappledBy = grappler.id; grappler.grappling = target.id;
+        // (a hand for each creature it holds: with every hand full, it lets go of the one it grabbed first)
+        let held = _gmHeld(grappler).filter(id => id !== target.id), max = _gmGrappleHands(grappler);
+        held.slice(0, Math.max(0, held.length - (max - 1))).forEach(id => { let old = _gmEntryById(id); if (old) _gmEndGrapple(old, null, true); });
+        held = max > 1 ? _gmHeld(grappler).filter(id => id !== target.id).slice(-(max - 1)) : [];
+        target.grappledBy = grappler.id; _gmSetHeld(grappler, held.concat([target.id]));
         _gmAddCondition(target, pin ? 'pinned' : 'grappled');
         let brute = grappler.faction === 'player' && ((((window.gmParty || []).find(p => p.fileName === grappler.playerUid) || {}).state || {}).perks || {}).str_brute >= 2;   // Brute Rank 2: not Staggered
         if (!brute && ((opts && opts.staggered) || !_gmEffConds(grappler).includes('staggered'))) {
@@ -1778,8 +1881,9 @@ function _gmEndGrapple(target, why, quiet) {
         target.grappledBy = null;
         ['pinned', 'grappled'].forEach(c => _gmRemoveCondition(target, c));
         if (g) {
-            g.grappling = null;
-            if (g.grappleStagger) { g.grappleStagger = false; _gmRemoveCondition(g, 'staggered'); }
+            _gmSetHeld(g, _gmHeld(g).filter(id => id !== target.id && _gmEntryById(id) && _gmEntryById(id).grappledBy === g.id));
+            // (Staggered from grappling ends once it holds nobody)
+            if (!g.grappling && g.grappleStagger) { g.grappleStagger = false; _gmRemoveCondition(g, 'staggered'); }
         }
     } finally { _gmGrappleBusy = false; }
     if (!quiet) gmLog({ text: `${why ? why + ': ' : ''}${g ? _gmPublicName(g) + '\'s grapple on ' : 'The grapple on '}${_gmPublicName(target)} ends.`, kind: 'info', force: true });
@@ -1806,7 +1910,7 @@ window._gmOnCondChange = async function(entryId, condId, on) {
     if (on && (condId === 'grappled' || condId === 'pinned') && !entry.grappledBy) {
         let g = await _gmPickGrappler(entry, `Who is grappling ${_gmGmName(entry)}?`);
         if (g) {
-            entry.grappledBy = g.id; g.grappling = entry.id;
+            entry.grappledBy = g.id; _gmSetHeld(g, _gmHeld(g).filter(id => id !== entry.id).concat([entry.id]));
             if (!_gmEffConds(g).includes('staggered')) { g.grappleStagger = true; _gmGrappleBusy = true; try { _gmAddCondition(g, 'staggered'); } finally { _gmGrappleBusy = false; } }
             gmLog({ text: `${_gmPublicName(g)} is grappling ${_gmPublicName(entry)} (Staggered while holding on).`, kind: 'info', force: true });
             window.renderInitiativeTracker();
@@ -1814,31 +1918,36 @@ window._gmOnCondChange = async function(entryId, condId, on) {
         return;
     }
     if (!on && (condId === 'grappled' || condId === 'pinned') && entry.grappledBy && !eff.includes('grappled')) { _gmEndGrapple(entry); return; }
-    if (on && entry.grappling && eff.includes('incapacitated')) { let t = _gmEntryById(entry.grappling); if (t) _gmEndGrapple(t, `${_gmPublicName(entry)} is Incapacitated`); }
+    if (on && entry.grappling && eff.includes('incapacitated')) _gmHeld(entry).map(_gmEntryById).forEach(t => { if (t) _gmEndGrapple(t, `${_gmPublicName(entry)} is Incapacitated`); });
 };
 // A player's grappling actions, from their sheet's Actions list
 async function _gmGrappleEvent(uid, ev) {
     let me = ev.companion ? (window.gmInitiative || []).find(e => e.companionOf === uid) : (window.gmInitiative || []).find(e => e.playerUid === uid && !e.companionOf && !e.summonOf);
     let who = me ? _gmPublicName(me) : (ev.who || 'A player');
     if (!me) { gmLog({ text: `${who}: ${ev.text || ev.action}`, kind: 'info', force: true }); return; }
-    if (ev.action === 'grapple' || (ev.action === 'pin' && !me.grappling)) {
+    if (ev.action === 'grapple' || (ev.action === 'pin' && !_gmHeld(me).length)) {
         let t = await _gmPickGrappler(me, `Who did ${_gmGmName(me)} ${ev.action === 'pin' ? 'pin' : 'grapple'}?`, e => !(e.companionOf === uid));
         if (t) _gmStartGrapple(me, t, ev.action === 'pin', { staggered: !!ev.staggered });
         else gmLog({ text: `${who} grapples a creature: mark it Grappled from its conditions.`, kind: 'info', force: true });
     } else if (ev.action === 'pin') {
-        let t = _gmEntryById(me.grappling); if (t) _gmPin(t);
+        let t = await _gmPickHeld(me, `Which creature does ${_gmGmName(me)} pin?`, e => !_gmEffConds(e).includes('pinned')); if (t) _gmPin(t);
     } else if (ev.action === 'escape') {
         if (me.grappledBy) _gmEndGrapple(me, `${who} escapes`);
         else gmLog({ text: `${who} escapes a grapple.`, kind: 'info', force: true });
     } else if (ev.action === 'release') {
-        let t = _gmEntryById(me.grappling); if (t) _gmEndGrapple(t, `${who} lets go`);
+        if (ev.all) _gmHeld(me).map(_gmEntryById).forEach(t => { if (t) _gmEndGrapple(t, `${who} lets go`); });
+        else { let t = await _gmPickHeld(me, `Which creature does ${_gmGmName(me)} let go of?`); if (t) _gmEndGrapple(t, `${who} lets go`); }
     } else if (ev.action === 'slam') {
         // Brute Rank 5: the Grappled creature used to strike the ground takes the maximum damage (DR/ER still apply)
-        let t = _gmEntryById(me.grappling);
+        let t = await _gmPickHeld(me, `Which creature does ${_gmGmName(me)} slam into the ground?`);
+        window._gmLastAttack = null;
         if (t && ev.total != null) _gmDamage(t, { raw: parseInt(ev.total) || 0, types: ['Bludgeoning'], hit: null, src: `${me.name}'s Ground Strike (used as the weapon)` });
         else gmLog({ text: `${who} slams the creature they're grappling into the ground: ${ev.total} Bludgeoning.`, kind: 'info', force: true });
     } else if (ev.action === 'choke') {
-        let t = _gmEntryById(me.grappling);
+        // A Choke is this turn's attack now: damage typed in after it isn't the earlier attack roll's (a Critical Hit…)
+        window._gmLastAttack = null;
+        let t = await _gmPickHeld(me, `Which creature does ${_gmGmName(me)} choke?`, e => _gmEffConds(e).includes('pinned')) || _gmEntryById(me.grappling);
+        if (!t && ev.total != null) t = await _gmPickGrappler(me, `Who did ${_gmGmName(me)} choke?`, e => !(e.companionOf === uid));
         if (t && ev.total != null) _gmDamage(t, { raw: parseInt(ev.total) || 0, types: ['Bludgeoning'], hit: null, src: `${me.name}'s Choke`, nonlethal: !!ev.nonlethal, bypassRes: true });   // (a Choke ignores DR, ER and resistances)
         else gmLog({ text: `${who} chokes a creature: ${ev.total} Bludgeoning${ev.nonlethal ? ' (non-lethal)' : ''}.`, kind: 'info', force: true });
     }
@@ -1950,6 +2059,7 @@ function _gmHitEffects(target, hit, extras) {
     if (h.ammo === 'light') {
         gmLog({ text: `${_gmPublicName(a)} can move up to their Speed for 0 AP before the end of this turn (Light Ammo, once per turn).`, kind: 'info' });
     } else if (h.ammo === 'medium') {
+        _gmSlow(target, 'Medium Ammo');
         gmLog({ text: `${_gmPublicName(target)}'s Speed is 1 lower until the end of its next turn (Medium Ammo).`, kind: 'info' });
         if (hit.crit) {
             let lid = 'ammolimb_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -1978,7 +2088,7 @@ function _gmHitEffects(target, hit, extras) {
         let timed = c => { _gmAddCondition(target, c); _gmSetCondTimer(target, { cond: c, byId: target.id, turn: window.gmTurnNumber }); };
         if (el === 'Fire') { timed('burning'); gmLog({ text: `Critical Hit (Fire): ${tn} is set Burning until the end of its next turn.`, kind: 'info' }); }
         else if (el === 'Cold') {
-            if (target.faction !== 'player' || target.companionOf) target._fx = _gmFx(target).filter(f => f.key !== 'chilled').concat([{ id: 'fxc' + Date.now().toString(36), key: 'chilled', name: 'Cold (Elemental Critical)', label: 'Chilled: −1 Speed', keep: true, endAfter: window.gmTurnNumber }]);
+            _gmSlow(target, 'Cold (Elemental Critical)', 'chilled');
             gmLog({ text: `Critical Hit (Cold): ${tn}'s Speed is 1 lower until the end of its next turn.`, kind: 'info' });
         }
         else if (el === 'Poison') { timed('poisoned'); gmLog({ text: `Critical Hit (Poison): ${tn} is Poisoned until the end of its next turn.`, kind: 'info' }); }
@@ -2134,8 +2244,13 @@ function _gmRollNpcSave(t, item) {
     APXDice.check({ kind: 'save', attr: item.attr, label: `${item.attr} Save (DC ${item.dc})${item.escape ? ': Escape' : ''}`, who: t.name, bonus, perks: false, initId: t.id,
         note: sb ? null : 'No stat block: add their save bonus yourself',
         onResult: r => {
-            let txt = _gmCondResult(t, item, { total: r.total, autoFail: r.autoFail }, !first);
-            gmLog({ id: logId, text: txt, kind: 'wt' });
+            // (an area power's summary: this save, with its roll, so the player who used it can spend Luck on it)
+            if (item.sumId) _gmSumSave(item.sumId, item.sumRow, { attr: item.attr, dc: item.dc, nat: r.nat, total: r.total, pass: !r.autoFail && r.total >= item.dc, roll: r.id, luck: !!r.rerolled });
+            let txt = _gmInSum(item.sumId, item.sumRow, () => {
+                let tx = _gmCondResult(t, item, { total: r.total, autoFail: r.autoFail }, !first);
+                gmLog({ id: logId, text: tx, kind: 'wt' });
+                return tx;
+            });
             first = false;
             window.renderInitiativeTracker();
             return txt;
@@ -2250,6 +2365,20 @@ function _gmSetCondTimer(entry, item) {
 function _gmClearCondTimer(entry, item) {
     if (entry._condTimers) entry._condTimers = entry._condTimers.filter(t => !(t.cond === item.cond && t.byId === item.byId));
 }
+// Speed 1 lower until the end of its next turn (Medium Ammo; a Cold Elemental Critical): on an NPC's card
+// (its moves cost that), or on a player's own sheet (the tracker times it and tells their sheet when it's over)
+function _gmSlow(target, why, key) {
+    if (!target) return;
+    if (target.faction === 'player' && target.playerUid && !target.companionOf) {
+        let had = (target._slowTimers || []).length;
+        (target._slowTimers = target._slowTimers || []).push({ turn: window.gmTurnNumber });
+        if (!had && window._gmSendBuff) window._gmSendBuff(target.playerUid, { slow: 1, oc: !window.gmCombatStarted, name: why });
+        return;
+    }
+    key = key || 'slowed';
+    target._fx = _gmFx(target).filter(f => f.key !== key).concat([{ id: 'fxs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), key, name: why, label: (key === 'chilled' ? 'Chilled' : 'Slowed') + ': −1 Speed', keep: true, endAfter: window.gmTurnNumber }]);
+}
+window._gmSlow = _gmSlow;
 // The creature whose turn is ending: anything that lasted until the end of its next turn wears off
 function _gmExpireCondTimers(ending) {
     if (!ending || !window.gmCombatStarted) return;
@@ -2259,6 +2388,15 @@ function _gmExpireCondTimers(ending) {
         ending._fx = ending._fx.filter(f => !(f.endAfter != null && window.gmTurnNumber > f.endAfter));
     }
     // A player's Acid (an Elemental Critical): their DR comes back at the end of their next turn
+    // A player's Speed penalty (Medium Ammo, Cold): back at the end of their next turn
+    if (Array.isArray(ending._slowTimers) && ending._slowTimers.length) {
+        ending._slowTimers = ending._slowTimers.filter(t => !(window.gmTurnNumber > t.turn));
+        if (!ending._slowTimers.length) {
+            delete ending._slowTimers;
+            if (ending.playerUid && window._gmSendBuff) window._gmSendBuff(ending.playerUid, { slow: 0, name: 'Speed penalty over' });
+            gmLog({ text: `${_gmPublicName(ending)}'s Speed is back (its turn ended).`, kind: 'info' });
+        }
+    }
     if (Array.isArray(ending._acidTimers) && ending._acidTimers.length) {
         let done = ending._acidTimers.filter(t => window.gmTurnNumber > t.turn);
         if (done.length) {
@@ -2556,6 +2694,24 @@ function _gmHandleRollEvent(uid, ev) {
         if (window.APXDice && APXDice.notify) APXDice.notify(`${who} spent an Omen die (${ev.value}${adjTxt}). Apply it from the roll it replaces, using the "${who}'s Omen" button.`, { kind: 'note', open: true });
         return;
     }
+    // A player spent a Luck Point on an NPC's save in their area power's summary: that save is rerolled here
+    // (they keep whichever of the two suits them: the lower for a foe, the higher for an ally)
+    if (ev.kind === 'luckFoe') {
+        if (!firstSeen) return;
+        let who = ((window.gmParty || []).find(p => p.fileName === uid)?.summary?.name) || ev.who || 'A player';
+        let sm = window._gmAreaSums[ev.sum], row = sm && sm.rows.find(r => r.id === ev.row), sv = row && row.save;
+        let res = sv && sv.roll && !sv.luck && window.APXDice && APXDice.applyAllyLuck ? _gmInSum(sm.id, row.id, () => APXDice.applyAllyLuck(sv.roll, who, { keep: row.keep, quiet: true })) : null;
+        if (!res) {
+            gmLog({ gmOnly: true, kind: 'info', force: true, text: `${who} spent a Luck Point to reroll ${row ? row.name + '\'s' : 'an NPC\'s'} save${sm ? ` (${sm.label})` : ''}, but it can't be rerolled from here (already rerolled, or from before a reload). Reroll it by hand.` });
+            if (window.APXDice) APXDice.notify(`${who} spent a Luck Point on ${row ? row.name + '\'s' : 'an NPC\'s'} save: reroll it by hand.`, { kind: 'warn', open: true });
+            return;
+        }
+        _gmSumSave(sm.id, row.id, { luck: true });
+        _gmInSum(sm.id, row.id, () => gmLog({ id: 'lf_' + ev.id, text: `${who} spends a Luck Point: ${row.name} rerolls the ${sv.attr} save (${res.kept ? `${res.total} stands` : `the first roll, ${res.total}, stands`}).`, kind: 'info', force: true }));
+        window.renderInitiativeTracker();
+        if (typeof window.saveWorldNotes === 'function') window.saveWorldNotes();
+        return;
+    }
     // LUC (Loot) checks answer the GM's Loot request, in or out of combat
     if (ev.skill === 'Loot' && (ev.purpose === 'cu' || !ev.purpose) && window._gmLootRequestAt && (ev.t || Date.now()) >= window._gmLootRequestAt - 60000
         && (!window._gmLootRequestTo || window._gmLootRequestTo === uid)) {
@@ -2649,6 +2805,8 @@ function _gmHandleRollEvent(uid, ev) {
         if (firstSeen && pwEntry && pwFx && !ev.targets && !ev.area) { try { window._gmPowerFxOffer(pwEntry, ev.label || 'a power', pwFx); } catch (e) { console.warn('Power effects:', e); } }
         // Placed on the battle map as an area: roll everyone's saves in it and deal the damage
         if (firstSeen && pwEntry && ev.area) { try { window._gmAreaResolve(pwEntry, ev); } catch (e) { console.warn('Power area:', e); } }
+        // Healing outside the tracker (out of combat), a target the player picked, or one they left to you (js/apx-power-fx.js)
+        if (firstSeen && ev.heal && window._gmHealEvent) { try { window._gmHealEvent(uid, ev, name, pwEntry); } catch (e) { console.warn('Power healing:', e); } }
         // Its targets, what it leaves on the map, a teleport, a resize, a dispel… (js/apx-power-world-gm.js)
         if (firstSeen && window._gmPowerWorldEvent) { try { window._gmPowerWorldEvent(uid, ev, pwEntry, name); } catch (e) { console.warn('Power in play:', e); } }
         return;
@@ -2686,7 +2844,10 @@ function _gmHandleRollEvent(uid, ev) {
     let cdone = window._gmCondResolved[ev.id];
     if (cdone) {
         let en = window.gmInitiative.find(e => e.id === cdone.entryId);
-        if (en) gmLog({ id: 'cres_' + ev.id, text: _gmCondResult(en, cdone.item, ev, true) + ' (rerolled)', kind: 'wt' });
+        if (en) _gmInSum(cdone.item.sumId, cdone.item.sumRow, () => {
+            if (cdone.item.sumId) _gmSumSave(cdone.item.sumId, cdone.item.sumRow, { attr: cdone.item.attr, dc: cdone.item.dc, nat: ev.nat, total: ev.total, pass: !ev.autoFail && ev.total >= cdone.item.dc, luck: true });
+            gmLog({ id: 'cres_' + ev.id, text: _gmCondResult(en, cdone.item, ev, true) + ' (rerolled)', kind: 'wt' });
+        });
         return;
     }
     // (Lucky: a LUC save made in place of the one asked for answers that one)
@@ -2698,7 +2859,10 @@ function _gmHandleRollEvent(uid, ev) {
         if (ci >= 0) {
             let item = cq.splice(ci, 1)[0];
             window._gmCondResolved[ev.id] = { entryId: entry.id, item };
-            gmLog({ id: 'cres_' + ev.id, text: _gmCondResult(entry, item, ev, false), kind: 'wt' });
+            _gmInSum(item.sumId, item.sumRow, () => {
+                if (item.sumId) _gmSumSave(item.sumId, item.sumRow, { attr: item.attr, dc: item.dc, nat: ev.nat, total: ev.total, pass: !ev.autoFail && ev.total >= item.dc, luck: !!ev.luck });
+                gmLog({ id: 'cres_' + ev.id, text: _gmCondResult(entry, item, ev, false), kind: 'wt' });
+            });
             return;
         }
     }
@@ -2754,7 +2918,7 @@ window._gmCombatSnapshot = function() {
         log: _gmPlain((window.gmCombatLog || []).slice(-80)), logSession: _gmLogSession || null,
         pendingSaves: _gmSaveQueue(window._gmPendingSaves), condSaves: _gmSaveQueue(window._gmCondSaves),
         npcWtAsks: _gmPlain(window._gmNpcWtAsks || {}), flurry: _gmPlain(window._gmFlurry || {}), cleave: _gmPlain(window._gmCleave || {}),
-        lastNpcAtk: _gmPlain(window._gmLastNpcAtk || null)
+        lastNpcAtk: _gmPlain(window._gmLastNpcAtk || null), freeOrder: !!window.gmFreeOrder
     });
     // (stamped when the fight last changed, so an unchanged fight isn't written again)
     if (body !== window._gmLastCombatBody) { window._gmLastCombatBody = body; window._gmLastCombatAt = Date.now(); }
@@ -2780,6 +2944,7 @@ window._gmRestoreCombat = function(json) {
         window._gmPendingSaves = sets(s.pendingSaves); window._gmCondSaves = sets(s.condSaves);
         window._gmNpcWtAsks = s.npcWtAsks || {}; window._gmFlurry = s.flurry || {}; window._gmCleave = s.cleave || {};
         window._gmLastNpcAtk = s.lastNpcAtk || null;
+        window.gmFreeOrder = !!s.freeOrder;
         _gmLogSession = s.logSession || _gmLogSession;
         // Players' rolls from before the save were already handled: only newer ones count (no damage twice)
         window._gmRollCutoff = s.savedAt || Date.now();
@@ -3369,32 +3534,31 @@ function _gmDamage(entry, opts) {
         let r = window.apxApplyHpInput('-' + dmg, entry.currentHp, entry.tempHp, entry.maxHp);
         if (r) { entry.currentHp = r.currentHp; entry.tempHp = r.tempHp; }
     }
-    // An Exo-Suit takes a Critical Hit: a powered suit overloads and the hit becomes a normal one (its extra damage comes
-    // back, as with a Helmet); one already overloaded is damaged instead (repaired before its System Reboot)
-    let exoNow = hit && hit.crit && dmg > 0 ? _gmExoState(entry) : null;
-    if (exoNow === 'on') {
-        let refund = Math.min(dmg, Math.max(0, hit.critExtra || 0));
-        if (refund > 0 && entry.currentHp !== null) { entry.currentHp = Math.min(entry.maxHp || Infinity, (entry.currentHp || 0) + refund); dmg -= refund; woundDmg = Math.max(0, woundDmg - refund); }
-        hit = Object.assign({}, hit, { crit: false, critExtra: 0, exoTook: true });
-        entry._exoGmOverAt = Date.now();   // (until their sheet says so: overloaded)
-        if (entry.faction !== 'player' || entry.companionOf) _gmNpcExoOverload(entry, 'a Critical Hit');
-        gmLog({ text: `${_gmPublicName(entry)}'s Exo-Suit takes the Critical Hit and overloads: it's a normal hit${refund ? ` (${dmg} damage instead of ${dmg + refund})` : ''}.`, gmText: `${_gmGmName(entry)}'s Exo-Suit takes the Critical Hit and overloads: it's a normal hit${refund ? ` (${dmg} damage instead of ${dmg + refund})` : ''}.`, kind: 'info', force: true });
-    } else if (exoNow === null && dmg > 0 && woundDmg > 0 && (entry.faction !== 'player' || entry.companionOf) && _gmHasExo(entry) && _gmExoState(entry) === 'on') {
-        // ...or one hit over its Wound Threshold (its suit's, with Plating; a player's sheet works out its own)
-        let wsb = _gmExoSb(entry), wt = wsb && wsb.woundThreshold;
-        if (wt && woundDmg > wt) _gmNpcExoOverload(entry, `${woundDmg} damage in one hit, over its Wound Threshold of ${wt}`);
-    } else if (exoNow === 'overloaded' || exoNow === 'damaged') {
-        // (the suit takes the hit's damage: it adds up, and its repair takes Crafting Materials worth it)
-        let npcSuit = entry.faction !== 'player' || entry.companionOf;
-        if (npcSuit) { entry._exoDamaged = true; entry._exoDmg = (entry._exoDmg || 0) + woundDmg; }
-        gmLog({ text: `${_gmPublicName(entry)}'s overloaded Exo-Suit takes another Critical Hit: it's damaged, and has to be repaired before a System Reboot.`, gmText: `${_gmGmName(entry)}'s overloaded Exo-Suit takes another Critical Hit: it's damaged${npcSuit ? ` (${entry._exoDmg} damage to the suit: its repair takes Crafting Materials worth that)` : ''}, and has to be repaired before a System Reboot.`, kind: 'info', force: true });
-    } else if (exoNow === null && dmg > 0 && woundDmg > 0 && (entry.faction !== 'player' || entry.companionOf) && _gmHasExo(entry) && _gmExoState(entry) !== 'on') {
-        // ...and so does one hit over its Wound Threshold while it's overloaded (its unpowered numbers)
-        let wsb = window._gmExoAdj(entry, _gmExoSb(entry)), wt = wsb && wsb.woundThreshold;
-        if (wt && woundDmg > wt) {
-            entry._exoDamaged = true; entry._exoDmg = (entry._exoDmg || 0) + woundDmg;
-            gmLog({ text: `${_gmPublicName(entry)}'s overloaded Exo-Suit is damaged.`, gmText: `${_gmGmName(entry)}'s overloaded Exo-Suit takes ${woundDmg} damage in one hit, over its Wound Threshold of ${wt}: it's damaged (${entry._exoDmg} damage to the suit: its repair takes Crafting Materials worth that), and has to be repaired before a System Reboot.`, kind: 'info', force: true });
+    // An Exo-Suit overloads on one hit over its wearer's Wound Threshold (a Critical Hit alone doesn't). If that hit was a
+    // Critical Hit, it becomes a normal one (its extra damage comes back, as with a Helmet). One over the WT while it's
+    // overloaded damages the suit instead (repaired before its System Reboot)
+    let exoNow = dmg > 0 && woundDmg > 0 ? _gmExoState(entry) : null;
+    let npcSuit = entry.faction !== 'player' || entry.companionOf;
+    let exoWt = null;
+    if (exoNow) {
+        if (!npcSuit) exoWt = _gmWoundThreshold(entry);
+        else { let wsb = exoNow === 'on' ? _gmExoSb(entry) : window._gmExoAdj(entry, _gmExoSb(entry)); exoWt = wsb && wsb.woundThreshold; }
+    }
+    let exoOver = exoWt != null && exoWt > 0 && woundDmg > exoWt;
+    if (exoNow === 'on' && exoOver) {
+        let wasCrit = !!(hit && hit.crit), refund = 0, wtWas = woundDmg;
+        if (wasCrit) {
+            refund = Math.min(dmg, Math.max(0, hit.critExtra || 0));
+            if (refund > 0 && entry.currentHp !== null) { entry.currentHp = Math.min(entry.maxHp || Infinity, (entry.currentHp || 0) + refund); dmg -= refund; woundDmg = Math.max(0, woundDmg - refund); }
+            hit = Object.assign({}, hit, { crit: false, critExtra: 0, exoTook: true });
         }
+        if (!npcSuit) entry._exoGmOverAt = Date.now();   // (until their sheet says so: overloaded)
+        else _gmNpcExoOverload(entry, `${wtWas} damage in one hit, over its Wound Threshold of ${exoWt}${wasCrit ? ' (a Critical Hit)' : ''}`);
+        if (wasCrit) gmLog({ text: `${_gmPublicName(entry)}'s Exo-Suit takes the Critical Hit (over its Wound Threshold) and overloads: it's a normal hit${refund ? ` (${dmg} damage instead of ${dmg + refund})` : ''}.`, gmText: `${_gmGmName(entry)}'s Exo-Suit takes the Critical Hit (${wtWas} damage, over its WT of ${exoWt}) and overloads: it's a normal hit${refund ? ` (${dmg} damage instead of ${dmg + refund})` : ''}.`, kind: 'info', force: true });
+    } else if ((exoNow === 'overloaded' || exoNow === 'damaged') && exoOver) {
+        // (the suit takes the hit's damage: it adds up, and its repair takes Crafting Materials worth it)
+        if (npcSuit) { entry._exoDamaged = true; entry._exoDmg = (entry._exoDmg || 0) + woundDmg; }
+        gmLog({ text: `${_gmPublicName(entry)}'s overloaded Exo-Suit is damaged.`, gmText: `${_gmGmName(entry)}'s overloaded Exo-Suit takes ${woundDmg} damage in one hit, over its Wound Threshold of ${exoWt}: it's damaged${npcSuit ? ` (${entry._exoDmg} damage to the suit: its repair takes Crafting Materials worth that)` : ''}, and has to be repaired before a System Reboot.`, kind: 'info', force: true });
     }
     let after = (entry.currentHp || 0) + (entry.tempHp || 0);
     let who = hit && hit.attacker ? `${_gmGmName(hit.attacker)}'s ${hit.label || 'attack'}` : (opts.src || 'damage');
@@ -3435,6 +3599,7 @@ function _gmDamage(entry, opts) {
         let phys = ['Bludgeoning', 'Slashing', 'Piercing'], en = window.APXDamage ? window.APXDamage.ENERGY() : [];
         let ok = (opts.types || []).length && opts.types.every(t => phys.includes(t) || (en.includes(t) && t !== 'Fire'));
         entry._undeadOk = ok && !(hit && hit.crit); entry._undeadDc = dmg;
+        entry._undeadWhy = hit && hit.crit ? `${hit.label || 'the attack'} was a Critical Hit` : !ok ? `${(opts.types || []).join(' + ') || 'untyped'} damage${opts.src ? ' (' + opts.src + ')' : ''}` : undefined;
         // Already down: a Critical Hit, Fire, or damage that isn't Physical or Energy finishes it
         if (entry.undeadDown && !wasAboveZero && (opts.raw || 0) > 0 && !entry._undeadOk) {
             entry._undeadOk = undefined; entry._undeadDc = undefined;
@@ -3565,9 +3730,9 @@ window._gmTraitSb = _gmTraitSb;
 function _gmUndeadDown(entry) {
     let sb = _gmTraitSb(entry);
     if (!sb || !sb.undead) return false;
-    let ok = entry._undeadOk !== false, dc = entry._undeadDc || 0;
-    entry._undeadOk = undefined; entry._undeadDc = undefined;
-    if (!ok) { gmLog({ text: `${_gmGmName(entry)} (Undead) is destroyed: the final blow was a Critical Hit, Fire, or not Physical/Energy damage.`, kind: 'info' }); return false; }
+    let ok = entry._undeadOk !== false, dc = entry._undeadDc || 0, why = entry._undeadWhy;
+    entry._undeadOk = undefined; entry._undeadDc = undefined; entry._undeadWhy = undefined;
+    if (!ok) { gmLog({ text: `${_gmGmName(entry)} (Undead) is destroyed: the final blow ${why ? '(' + why + ')' : ''} was a Critical Hit, Fire, or not Physical/Energy damage.`.replace(' ()', ''), kind: 'info' }); return false; }
     entry.currentHp = 0; entry.undeadDown = { dc: Math.max(1, dc) };
     ['prone', 'incapacitated'].forEach(c => { if (typeof window._gmAddEntryCondition === 'function') window._gmAddEntryCondition(entry.id, c); else { entry.conditions = entry.conditions || []; if (!entry.conditions.includes(c)) entry.conditions.push(c); } });
     gmLog({ text: `${_gmGmName(entry)} (Undead) falls Prone and Incapacitated instead of being destroyed. At the start of its next turn it makes a CON save (DC ${entry.undeadDown.dc}).`, kind: 'info', force: true });
@@ -3662,7 +3827,7 @@ window.updateInitiativeHp = function(id, value, pre) {
     // A plain number that lowers HP is taken as the result, already reduced (no DR/ER applied)
     let dmg = Math.max(0, before - after);
     let hit = dmg > 0 ? _gmTakeHit(entry) : null;
-    if (dmg > 0) { entry._undeadDc = dmg; entry._undeadOk = !(hit && hit.crit); }
+    if (dmg > 0) { entry._undeadDc = dmg; entry._undeadOk = !(hit && hit.crit); entry._undeadWhy = hit && hit.crit ? `${hit.label || 'the attack'} was a Critical Hit` : undefined; }
     _gmLogHpChange(entry, before, after, wasAboveZero, dmg, hit);
     _gmCheckWoundThreshold(entry, dmg - Math.min(tempBefore, dmg));   // (only what got past Temp HP)
     if (hit) _gmHitEffects(entry, hit, []);
@@ -3808,9 +3973,32 @@ window.stabilizeEntry = function(id) {
 // initiative, and not the auto-resolved PC-vs-NPC case) -- and only ever
 // swap with a neighbor that's part of that same tie, so a tied pair can
 // never accidentally get shuffled out into a different initiative tier.
+// Free order (the GM's toggle): initiative is ignored, and any creature or PC can be moved
+// up or down the order by hand (it swaps with the one drawn next to it on the tracker;
+// the creature whose turn it is stays put until its turn ends)
+window.gmFreeOrder = false;
+function _gmFreeOrderList() {
+    let n = window.gmInitiative.length, out = [];
+    for (let i = 0; i < n; i++) { let j = (window.gmCurrentTurnIdx + i) % n, e = window.gmInitiative[j]; if (e && !_gmSharesTurn(e)) out.push(j); }
+    return window.gmCombatStarted ? out.slice(1) : out;
+}
+window.setFreeOrder = function(on) {
+    window.gmFreeOrder = !!on;
+    let chk = document.getElementById('gmFreeOrderChk'); if (chk) chk.checked = window.gmFreeOrder;
+    if (window.gmFreeOrder && window.APXDice && APXDice.notify) APXDice.notify('Free order: initiative is ignored. Use the ▲▼ arrows to move anyone up or down the order; new arrivals still slot in by their initiative.', { kind: 'note' });
+    window.renderInitiativeTracker(); window.saveWorldNotes?.();
+};
 window.moveInitiativeEntry = function(id, dir) {
     let idx = window.gmInitiative.findIndex(e => e.id === id);
     if (idx === -1) return;
+    if (window.gmFreeOrder) {
+        let L = _gmFreeOrderList(), p = L.indexOf(idx), q = p + dir;
+        if (p < 0 || q < 0 || q >= L.length) return;
+        let j = L[q], a = window.gmInitiative[idx];
+        window.gmInitiative[idx] = window.gmInitiative[j]; window.gmInitiative[j] = a;
+        window.renderInitiativeTracker(); window.saveWorldNotes?.();
+        return;
+    }
     let newIdx = idx + dir;
     if (newIdx < 0 || newIdx >= window.gmInitiative.length) return;
     let a = window.gmInitiative[idx], b = window.gmInitiative[newIdx];
@@ -3872,6 +4060,7 @@ window.setCombatMap = function(mapId) {
 
 window.clearInitiative = function() {
     window.showConfirm("Clear the entire initiative tracker? This also ends combat and discards any unpaid XP.", () => {
+        (window.gmInitiative || []).forEach(e => { if (e._slowTimers && e._slowTimers.length && e.playerUid && window._gmSendBuff) window._gmSendBuff(e.playerUid, { slow: 0, name: 'Speed penalty over' }); });   // (the fight is over: a Speed penalty ends)
         window.gmInitiative = [];
         window.gmCurrentTurnIdx = 0;
         window.gmCombatStarted = false;
@@ -3938,6 +4127,7 @@ window.endCombat = async function(force) {
                 }
             });
         }
+        (window.gmInitiative || []).forEach(e => { if (e._slowTimers && e._slowTimers.length && e.playerUid && window._gmSendBuff) window._gmSendBuff(e.playerUid, { slow: 0, name: 'Speed penalty over' }); });   // (the fight is over: a Speed penalty ends)
         window.gmInitiative = [];
         window.gmCurrentTurnIdx = 0;
         window.gmCombatStarted = false;
@@ -4047,6 +4237,7 @@ function _gmTacApply(swaps) {
         if (!_gmTacValid(s)) return;
         let by = window.gmInitiative.find(e => e.id === s.by), a = window.gmInitiative.find(e => e.id === s.a), b = window.gmInitiative.find(e => e.id === s.b);
         if (!_gmTacSwap(s.a, s.b)) return;
+        if (by) by._tacUsed = true;
         let freed = [a, b].filter(x => _gmTacAlly(x) && x.surprised);
         freed.forEach(x => { x.surprised = false; });
         let tail = freed.length ? ` ${freed.map(_gmPublicName).join(' and ')} ${freed.length > 1 ? 'are' : 'is'} no longer Surprised.` : '';
@@ -4092,9 +4283,23 @@ function _gmTacAnswer(uid, ev) {
         window._gmTac5Give(e.id, ev.ally);
         return;
     }
+    // Rank 1 during the fight (2 AP, from their Actions): the swap happens now, once per combat; the creature on turn keeps it
+    if (ev.mid) {
+        if (!window.gmCombatStarted) return;
+        if (e._tacUsed) { gmLog({ gmOnly: true, kind: 'info', force: true, text: `${e.name} already used Tactician's swap this combat.` }); return; }
+        if (!_gmTacValid({ a: ev.a, b: ev.b })) { gmLog({ gmOnly: true, kind: 'info', force: true, text: `${e.name}'s Tactician swap couldn't be made (one of those creatures is gone).` }); return; }
+        let cur = window.gmInitiative[window.gmCurrentTurnIdx];
+        _gmTacApply([{ by: e.id, a: ev.a, b: ev.b }]);
+        e._tacUsed = true;
+        if (cur) window.gmCurrentTurnIdx = Math.max(0, window.gmInitiative.indexOf(cur));
+        window.renderInitiativeTracker(); window.saveWorldNotes?.();
+        return;
+    }
     if (!_gmTac || ev.key !== _gmTac.key || !_gmTac.waiting[e.id] || _gmTac.waiting[e.id].status !== 'wait') return;
     _gmTacResolve(e.id, ev.pass ? null : { a: ev.a, b: ev.b });
 }
+// For players' sheets: the initiative order (as they see it), and the Tacticians who've used their swap this fight
+window._gmTacPub = () => ({ order: _gmTacOrder(window.gmInitiative || [], null), tacUsed: (window.gmInitiative || []).filter(e => e._tacUsed && e.playerUid).map(e => e.playerUid) });
 
 // Locks the current order in (one final stable sort, so any manual tie
 // breaks the GM already made are preserved) and starts Round 1, Turn 1.
@@ -4105,13 +4310,13 @@ window.startCombat = function(skipTac) {
     if (skipTac !== true && _gmTacStart()) return;
     let swaps = _gmTac ? _gmTac.swaps : [];
     _gmTac = null; _gmTacWaitClose();
-    window.gmInitiative.sort(initiativeCompare);
+    if (!window.gmFreeOrder) window.gmInitiative.sort(initiativeCompare);   // (Free order: the GM's order stands)
     window.gmCombatStarted = true;
     window.gmCurrentTurnIdx = 0;
     window.gmRoundNumber = 1;
     window.gmTurnNumber = 1;
     window._gmExtraTurn = null;
-    window.gmInitiative.forEach(x => { x.apCur = 0; x._apTurns = 0; x._apFirstSurprised = false; x._tac5Used = false; });
+    window.gmInitiative.forEach(x => { x.apCur = 0; x._apTurns = 0; x._apFirstSurprised = false; x._tac5Used = false; x._tacUsed = false; });
     window.gmCombatLog = []; window._gmPendingSaves = {}; window._gmResolvedSaves = {};
     _gmSetLootDefeated(0); _gmSetLootTier(1); window.renderGmLoot && window.renderGmLoot();   // counts the enemies of this fight (and their highest Tier)
     _gmLogSession = 'c' + Date.now().toString(36);
@@ -4128,8 +4333,15 @@ function _gmPublishTurnNow() {
     else if (typeof window.saveWorldNotes === 'function') window.saveWorldNotes();
 }
 
-window.nextInitiativeTurn = function() {
+window.nextInitiativeTurn = async function(noAsk) {
     if (!window.gmInitiative.length) return;
+    // Combat hasn't started: offer to start it (Round 1, Turn 1) instead of moving the turn on
+    if (!window.gmCombatStarted && noAsk !== true) {
+        let ans = window.APXDice && APXDice.ask ? await APXDice.ask('Combat hasn\'t started', 'Start combat now? It locks in the initiative order and begins Round 1 with the first creature\'s turn.',
+            [['start', 'Start Combat', 'pri'], ['next', 'Just move the turn on']]) : 'start';
+        if (ans === 'start') { window.startCombat(); return; }
+        if (ans !== 'next') return;
+    }
     // Damage Aura: the creature ending its turn next to one takes its damage (it may not survive it)
     let endIdx = window.gmCurrentTurnIdx, ending = window.gmInitiative[endIdx];
     if (window.gmCombatStarted && ending) { try { _gmAuraTick(ending); } catch (e) { console.warn('Damage Aura:', e); } }
@@ -4398,6 +4610,67 @@ function gmApCurrent(e) {
     if (cur === undefined || cur === null) cur = window.gmCombatStarted ? 0 : max;   // gains AP at the start of its first turn
     return Math.max(0, Math.floor(Number(cur) || 0));
 }
+// Legendary features (its stat block's Step 8), tracked on its card: Legendary AP (refills at the
+// start of its turn; spent off its own turn), Legendary Resistance uses, and one Lair Action a round
+function _gmLeg(e) {
+    if (!e || e.faction === 'player' || e.companionOf || e.summoned) return null;
+    let sb = _gmNpcSb(e); if (!sb) return null;
+    let lap = Math.max(0, parseInt(sb.legendaryApPool) || 0), lr = Math.max(0, parseInt(sb.legendaryResistances) || 0), lair = !!sb.lairActions && lap > 0;
+    return lap || lr || lair ? { lap, lr, lair } : null;
+}
+function _gmLapCur(e) {
+    let L = _gmLeg(e); if (!L || !L.lap) return 0;
+    return e._lap == null ? L.lap : Math.max(0, Math.floor(Number(e._lap) || 0));
+}
+// Off its own turn, a Legendary creature pays from its Legendary AP first
+function _gmOffTurn(e) {
+    if (!window.gmCombatStarted || !e) return false;
+    let cur = (window.gmInitiative || [])[window.gmCurrentTurnIdx];
+    return !!cur && cur.id !== e.id;
+}
+window.gmClickLapPip = function(id, i) {
+    let e = window.gmInitiative.find(x => x.id === id); if (!e) return;
+    let cur = _gmLapCur(e);
+    e._lap = Math.max(0, i < cur ? i : i + 1);
+    window.renderInitiativeTracker(); window.saveWorldNotes?.();
+};
+window.gmClickLrPip = function(id, i) {
+    let e = window.gmInitiative.find(x => x.id === id), L = _gmLeg(e); if (!e || !L) return;
+    let left = Math.max(0, L.lr - (parseInt(e._lrUsed) || 0));
+    e._lrUsed = Math.max(0, Math.min(L.lr, L.lr - (i < left ? i : i + 1)));
+    if (i < left) gmLog({ text: `${_gmPublicName(e)} uses a Legendary Resistance.`, gmText: `${_gmGmName(e)} uses a Legendary Resistance (${L.lr - e._lrUsed} of ${L.lr} left).`, kind: 'info' });
+    window.renderInitiativeTracker(); window.saveWorldNotes?.();
+};
+window.gmToggleLair = function(id) {
+    let e = window.gmInitiative.find(x => x.id === id); if (!e) return;
+    if (e._lairRound === window.gmRoundNumber) delete e._lairRound;
+    else {
+        e._lairRound = window.gmRoundNumber;
+        let have = _gmLapCur(e);
+        if (have >= 3) { e._lap = have - 3; gmLog({ text: `${_gmPublicName(e)} triggers a Lair Action.`, gmText: `${_gmGmName(e)} triggers a Lair Action (−3 Legendary AP, ${e._lap} left; more if the Lair Power's own AP cost + 1 is higher: click its pips).`, kind: 'info' }); }
+        else gmLog({ gmOnly: true, force: true, kind: 'info', text: `${_gmGmName(e)}: Lair Action marked used this round, but it has only ${have} Legendary AP (needs 3).` });
+    }
+    window.renderInitiativeTracker(); window.saveWorldNotes?.();
+};
+function gmLegHtml(e) {
+    let L = _gmLeg(e); if (!L) return '';
+    let out = [];
+    if (L.lap) {
+        let cur = _gmLapCur(e);
+        let pips = Array.from({ length: Math.min(60, Math.max(L.lap, cur)) }, (_, i) => `<button onclick="window.gmClickLapPip('${e.id}', ${i})" title="${i < cur ? 'Spend' : 'Add'} Legendary AP" style="width:7px;height:7px;border-radius:50%;display:inline-block;padding:0;border:1px solid #fbbf24;background:${i < cur ? '#f59e0b' : 'transparent'};cursor:pointer"></button>`).join('');
+        out.push(`<span data-leg-ap class="flex items-center gap-0.5 flex-wrap" title="Legendary AP: refills at the start of its turn. Spent off its own turn (at the end of a player's turn): its attacks and actions then take it from here first."><b class="${cur ? 'text-amber-300' : 'text-red-400'}">LAP ${cur}/${L.lap}</b>${pips}</span>`);
+    }
+    if (L.lr) {
+        let left = Math.max(0, L.lr - (parseInt(e._lrUsed) || 0));
+        let pips = Array.from({ length: L.lr }, (_, i) => `<button onclick="window.gmClickLrPip('${e.id}', ${i})" title="${i < left ? 'Use one (it succeeds the save, or takes no damage from the hit)' : 'Give one back'}" style="width:7px;height:7px;transform:rotate(45deg);display:inline-block;padding:0;border:1px solid #c084fc;background:${i < left ? '#a855f7' : 'transparent'};cursor:pointer;margin:0 1px"></button>`).join('');
+        out.push(`<span data-leg-res class="flex items-center gap-0.5" title="Legendary Resistance: when it fails a save or is hit, it can succeed the save or take no damage instead. ${L.lr} per Full Rest."><b class="text-purple-300">LR ${left}/${L.lr}</b>${pips}</span>`);
+    }
+    if (L.lair) {
+        let used = e._lairRound === window.gmRoundNumber;
+        out.push(`<button data-leg-lair onclick="window.gmToggleLair('${e.id}')" title="${used ? 'Lair Action used this round (click to undo)' : 'Trigger a Lair Action at the end of another creature\'s turn: 3 Legendary AP (or its Lair Power\'s AP + 1, if higher). Once per round.'}" class="text-[9px] font-black rounded px-1 border ${used ? 'border-slate-600 text-slate-500 line-through' : 'border-amber-600 text-amber-300 hover:bg-amber-900/40'}">Lair</button>`);
+    }
+    return out.join('');
+}
 // A Surprised creature gains only 1 AP at the start of its first turn of combat
 // (this includes creatures added mid-combat that enter Surprised).
 function gmStartTurnAp(e) {
@@ -4409,6 +4682,7 @@ function gmStartTurnAp(e) {
         if (window._gmRemoveEntryCondition) window._gmRemoveEntryCondition(e.id, 'invisible');
         gmLog({ gmOnly: true, force: true, kind: 'info', text: `${_gmGmName(e)}'s Active Camouflage ends (its turn started).` });
     }
+    { let L = _gmLeg(e); if (L && L.lap) e._lap = L.lap; }   // (its Legendary AP refills)
     let first = e._apTurns === 0 || (e._apTurns == null && e.apCur == null);   // older saved combats: only brand-new entries
     e._apTurns = (e._apTurns || 0) + 1;
     e._apFirstSurprised = !!(first && e.surprised);
@@ -4569,7 +4843,19 @@ window.apxBeforeAttack = async function(o) {
         }
     }
     let sw = _gmSwarmDice(o);
+    // Aim (its weapon's Aim toggle on the stat block): +2 AP, and its PER on the attack and damage
+    let aim = null;
+    if (o && o.aimKey && window._npcAim && window._npcAim[o.aimKey] && !o.companion) {
+        let att = _gmAttackerFor(o, 'attack');
+        if (att && _gmEffConds(att).includes('staggered')) aim = { no: `${_gmGmName(att)} is Staggered: it can't spend AP to Aim (rolled without it)` };
+        else { aim = { per: parseInt(o.aimPer) || 0 }; o.apCost = Math.max(0, (o.apCost === 0 || o.apCost === "0") ? 0 : (parseInt(o.apCost) || 3)) + 2; }
+    }
     let r = _gmBeforeAttackAp(o);
+    if (aim) {
+        r = r || {};
+        if (aim.no) { r.note = [r.note, aim.no].filter(Boolean).join(' · '); r.warn = true; }
+        else { r.bonus = (r.bonus || 0) + aim.per; r.dmgMod = (r.dmgMod || 0) + aim.per; r.note = [r.note, `Aimed: ${aim.per >= 0 ? '+' : ''}${aim.per} PER to hit and damage (+2 AP)`].filter(Boolean).join(' · '); }
+    }
     if (o && window.gmCombatStarted) { try { let att = _gmAttackerFor(o, 'attack'); if (att && (att.faction !== 'player' || att.companionOf)) { att._attackedTurn = window.gmTurnNumber; if (_gmFx(att).length) { _gmFxAttacked(att); window.renderInitiativeTracker(); } } } catch (err) { console.warn('Maneuvers:', err); } }
     if (sw) { r = r || {}; r.note = [r.note, sw].filter(Boolean).join(' · '); }
     return r;
@@ -4613,7 +4899,13 @@ function _gmBeforeAttackAp(o) {
     let fl = window._gmFlurry[e.id], flurryNote = '';
     if (fl && fl.turn === window.gmTurnNumber && o.hit && fl.weapon === o.hit.weapon && cost > 1) { cost -= 1; flurryNote = ` · Flurry −1 AP (if attacking ${fl.targetName} again)`; }
     let flurryTip = o.flurry ? 'Flurry: after a hit, later attacks on that target cost 1 less AP (min 1). Click a pip to refund it.' : '';
-    if (have < cost) return { note: `Not enough AP: ${e.name} has ${have}, needs ${cost}`, warn: true, tip: flurryTip };
+    // Off its own turn, a Legendary creature pays with Legendary AP
+    if (cost > 0 && _gmOffTurn(e) && _gmLapCur(e) >= cost) {
+        e._lap = _gmLapCur(e) - cost;
+        window.renderInitiativeTracker();
+        return { note: `${e.name}: -${cost} Legendary AP (${e._lap} left)${flurryNote}`, tip: flurryTip };
+    }
+    if (have < cost) return { note: `Not enough AP: ${e.name} has ${have}${_gmLeg(e) && _gmLeg(e).lap ? ` (and ${_gmLapCur(e)} Legendary AP)` : ''}, needs ${cost}`, warn: true, tip: flurryTip };
     e.apCur = have - cost;
     window.renderInitiativeTracker();
     return { note: `${e.name}: -${cost} AP (${e.apCur} left)${flurryNote}`, tip: flurryTip };
@@ -4632,8 +4924,9 @@ function _gmActionCtx(e) {
     return {
         name: e.name,
         note: compAp !== null ? 'Its AP is on its owner\'s sheet: they spend it there (effects still apply here).' : (e.ap == null ? 'No AP tracked for it.' : ''),
-        have: () => compAp !== null ? _gmCompSheetAp(G()) : (G().ap == null ? null : gmApCurrent(G())),
-        spend: compAp !== null || e.ap == null ? null : n => { let x = G(); x.apCur = Math.max(0, gmApCurrent(x) - n); },
+        have: () => compAp !== null ? _gmCompSheetAp(G()) : (G().ap == null ? null : gmApCurrent(G()) + (_gmOffTurn(G()) ? _gmLapCur(G()) : 0)),
+        // (off its own turn, a Legendary creature's Legendary AP goes first)
+        spend: compAp !== null || e.ap == null ? null : n => { let x = G(); if (_gmOffTurn(x) && _gmLapCur(x) > 0) { let l = Math.min(n, _gmLapCur(x)); x._lap = _gmLapCur(x) - l; n -= l; } if (n > 0) x.apCur = Math.max(0, gmApCurrent(x) - n); },
         // (a power's AP for movement only: Move and Jump use it first)
         moveAp: () => compAp !== null ? 0 : Math.max(0, parseInt(G()._apMove) || 0),
         hostile: () => { if (window._gmNpcHostile) window._gmNpcHostile(G()); },
@@ -4663,8 +4956,22 @@ function _gmActionCtx(e) {
             if (!ans) return undefined;
             return ans === 'none' ? null : (window.gmInitiative || []).find(o => 't' + o.id === ans) || null;
         },
-        grappling: () => { let x = G(); return x.grappling ? _gmEntryById(x.grappling) : null; },
+        grappling: () => { let x = G(); return _gmHeld(x).length ? _gmPickHeld(x, `Which creature does ${_gmGmName(x)} pin?`, t => !_gmEffConds(t).includes('pinned')) : null; },
         grapple: (t, pin) => { let x = G(); if (pin && t.grappledBy === x.id) _gmPin(t); else _gmStartGrapple(x, t, pin); },
+        // Let Go: the creatures it holds (one of them, or all); false when it holds nobody on the tracker
+        letGo: async () => {
+            let x = G(), L = _gmHeld(x).map(_gmEntryById).filter(Boolean);
+            if (!L.length) return false;
+            let pick = L;
+            if (L.length > 1 && window.APXDice && APXDice.ask) {
+                let ans = await APXDice.ask('Let Go', `${_gmGmName(x)} is holding ${L.length} creatures.`, L.map((t, i) => [t.id, _gmGmName(t), i ? '' : 'pri']).concat([['__all', 'All of them']]));
+                if (!ans) return true;
+                pick = ans === '__all' ? L : L.filter(t => t.id === ans);
+            }
+            pick.forEach(t => _gmEndGrapple(t, `${_gmPublicName(x)} lets go`));
+            x._fx = _gmFx(x).filter(o => o.key !== 'grappling' || _gmHeld(x).length);
+            return true;
+        },
         knockProne: t => { _gmAddCondition(t, 'prone'); gmLog({ text: `${_gmPublicName(G())} shoves ${_gmPublicName(t)} Prone.`, kind: 'info', force: true }); },
         // Recover (Shake It Off / Shrug It Off): NPCs, once each per fight (its HP and wounds are kept here)
         recover: e.faction === 'player' || e.companionOf ? null : {
@@ -5068,6 +5375,8 @@ window.renderInitiativeTracker = function() {
     // (a Loyal Companion is drawn right under its owner, wherever it sits in the list)
     order0.forEach(i => { let e = window.gmInitiative[i]; if (_gmSharesTurn(e)) return; order.push(i); window.gmInitiative.forEach((x, j) => { if (_gmSharesTurn(x) && _gmCompanionOwner(x) === e) order.push(j); }); });
 
+    let freeL = window.gmFreeOrder ? _gmFreeOrderList() : [];
+    let chkFo = document.getElementById('gmFreeOrderChk'); if (chkFo && chkFo.checked !== !!window.gmFreeOrder) chkFo.checked = !!window.gmFreeOrder;
     let cards = order.map((idx, pos) => {
         let e = window.gmInitiative[idx];
         let fs = FACTION_STYLES[e.faction] || FACTION_STYLES.neutral;
@@ -5079,6 +5388,7 @@ window.renderInitiativeTracker = function() {
         let upNeighbor = window.gmInitiative[idx - 1], downNeighbor = window.gmInitiative[idx + 1];
         let upEnabled = !mate && idx > 0 && effInit(e) === effInit(upNeighbor) && !isAutoResolvedTie(e, upNeighbor);
         let downEnabled = !mate && idx < n - 1 && effInit(e) === effInit(downNeighbor) && !isAutoResolvedTie(e, downNeighbor);
+        if (window.gmFreeOrder) { let fp = freeL.indexOf(idx); upEnabled = fp > 0; downEnabled = fp >= 0 && fp < freeL.length - 1; }
 
         return `
         <div class="${fs.bg} border ${isCurrent ? 'border-amber-400' : fs.border} rounded p-2" ${mate ? 'title="A Loyal Companion: it takes its turn with its owner"' : ''}>
@@ -5100,6 +5410,7 @@ window.renderInitiativeTracker = function() {
                     <span>${fs.label}</span>
                     ${isCurrent ? (n => `<span title="Move actions used this turn (back to 0 when its turn starts)" style="border:1px solid #38bdf8;border-radius:.25rem;padding:0 .3rem;color:#bae6fd;font-weight:800">Moves ${n}</span>`)(_gmMovesThisTurn(e)) : ''}
                     ${e.ap !== undefined && e.ap !== null ? gmApPipsHtml(e) : ''}
+                    ${gmLegHtml(e)}
                     ${(e.ac !== undefined && e.ac !== null) ? (ac => { let b = ac - (parseInt(e.ac) || 0); return `<span title="${b ? 'Its AC now (Fight Defensively, Block, Mobile, a broken helmet…)' : 'AC'}">AC <b class="text-white">${ac}</b>${b ? `<b class="${b > 0 ? 'text-cyan-300' : 'text-red-300'}"> (${b > 0 ? '+' : ''}${b})</b>` : ''}</span>`; })(_gmEntryAc(e)) : ''}
                     ${Object.keys(e._unloaded || {}).filter(k => e._unloaded[k]).map(k => `<button onclick="window.gmReloadEntry('${e.id}', '${String(k).replace(/[\\'"<>]/g, '')}')" title="Loading: spend 2 AP to reload it" class="text-[9px] font-bold text-amber-300 hover:text-white border border-amber-700 rounded px-1">Reload ${String(k).replace(/</g, '&lt;')} (2 AP)</button>`).join('')}
                     ${(c => c && c.turn === window.gmTurnNumber && !c.used ? `<span class="text-[9px] font-black text-rose-300 border border-red-700 rounded px-1" title="Cleave: its next attack with ${String(c.weapon).replace(/"/g, '&quot;')} this turn costs 0 AP">Cleave ready</span>` : '')((window._gmCleave || {})[e.id])}
@@ -5388,9 +5699,9 @@ window.openFloatingStatBlockRaw = function(winId, title, bodyHtml) {
 
 
 // ------------------------------------------------------------------
-// Grant XP (Discovery / Role Play). Each player's sheet adds its own
-// bonuses (Educated, Expertise, INT) when the grant arrives — the preview
-// here uses the same rule (window.apxXpBonus) so the GM sees the real totals.
+// Grant XP (Discovery / Role Play). Every player gets exactly what's granted
+// (no INT or perk bonuses since Playtest 7); the preview uses the same rule
+// as the sheets (window.apxXpBonus) so they always agree.
 // ------------------------------------------------------------------
 window.openGrantXpModal = function() {
     document.getElementById('gmGrantXp')?.remove();
@@ -5414,7 +5725,7 @@ window.openGrantXpModal = function() {
             <div class="gx-full gx-radios"><span>Type</span>
                 <label><input type="radio" name="gxCat" value="discovery" checked> Discovery</label>
                 <label><input type="radio" name="gxCat" value="roleplay"> Role Play</label>
-                <label title="Everyone's XP for showing up: 5 + INT"><input type="radio" name="gxCat" value="session"> Start Session</label>
+                <label title="Everyone's XP for showing up: 5"><input type="radio" name="gxCat" value="session"> Start Session</label>
                 <span class="gx-note">Combat XP is granted automatically when you end combat.</span></div>
         </div>
         <div class="gx-sec">Players</div>
@@ -5445,13 +5756,13 @@ window.openGrantXpModal = function() {
             el.textContent = amt ? `+${amt + b.bonus} XP` + (b.bonus ? ` (${amt} + ${b.parts.map(x => x.label + ' ' + x.amount).join(' + ')})` : '') : '';
         });
     };
-    // Start Session: 5 XP (each sheet adds INT), named for the session, so it reads cleanly in the log
+    // Start Session: 5 XP, named for the session, so it reads cleanly in the log
     back.querySelectorAll('input[name="gxCat"]').forEach(rb => rb.addEventListener('change', () => {
         let nm = back.querySelector('#gxName');
         if (cat() === 'session') {
             back.querySelector('#gxAmt').value = 5;
             if (!nm.value.trim() || nm.dataset.auto) { nm.value = `Session ${back.querySelector('#gxSession').value || sessions || 1}`; nm.dataset.auto = '1'; }
-            let d = back.querySelector('#gxDesc'); if (!d.value.trim()) { d.value = 'Start of session XP (5 + INT).'; d.dataset.auto = '1'; }
+            let d = back.querySelector('#gxDesc'); if (!d.value.trim()) { d.value = 'Start of session XP.'; d.dataset.auto = '1'; }
         } else {
             if (nm.dataset.auto) { nm.value = ''; delete nm.dataset.auto; }
             let d = back.querySelector('#gxDesc'); if (d.dataset.auto) { d.value = ''; delete d.dataset.auto; }
