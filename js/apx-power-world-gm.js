@@ -79,6 +79,8 @@
         to.forEach(u => window._gmSendBuff && window._gmSendBuff(u, { endPi: pi, why: why || '' }));
         if (r && r.uid && !o.fromPlayer && o.endOwner !== false) window._gmSendBuff && window._gmSendBuff(r.uid, { endOwn: pi, why: why || '' });
         delete window._gmCastReg[pi];
+        // Summon a Creature (today's rules): its creatures leave with it
+        if (window._gmDismissSummons && window._gmDismissSummons(pi, why)) changed = true;
         if (changed) { zoneSync(); save(); redraw(); }
     };
     function fxName(f) { return f.kind === 'zone' ? ({ dark: 'darkness', fog: 'fog', light: 'light' }[f.sub] || 'zone') : f.kind === 'wall' ? 'wall' : f.kind === 'sensor' ? 'Sensor' : f.kind === 'hazard' ? 'hazardous ground' : 'difficult terrain'; }
@@ -391,9 +393,14 @@
         let dm = d.durationMods || {};
         let c = { pi: rid('pi'), name: p.name || 'Power', lvl: parseInt(p.lvl) || 1, dur, left: window.gmCombatStarted && window.apxDurTurns ? window.apxDurTurns(dur) : null,
             conc: !!(d.refunds && d.refunds.concentration), dmgInt: !!dm.dmgInterrupt, beneficial: !play.harmful };
+        // Summon a Creature (today's rules): one summoning power going at a time, so a new one ends the last (its creatures leave)
+        if (window.apxSummonNeedsConc && window.apxSummonNeedsConc(d)) {
+            c.summon = true;
+            e._casts.filter(x => x.summon).forEach(x => { e._casts = e._casts.filter(y => y !== x); setTimeout(() => window._gmEndPi(x.pi, 'a new summon'), 0); });
+        }
         e._casts.push(c);
         reg(c.pi, { name: c.name, lvl: c.lvl, dur, uid: null, casterId: e.id, by: gmn(e) });
-        return { id: c.pi, dur, lvl: c.lvl };
+        return { id: c.pi, dur, lvl: c.lvl, summon: !!c.summon };
     };
     // A powered Conduit Exo-Suit on this creature (its stat block's): Concentration costs 1 AP less, Advantage on its saves
     const conduitOn = e => { try { let sb = window._gmExoSb ? window._gmExoSb(e) : null; return !!(sb && sb.exo && sb.exo.frame === 'conduit' && window._gmExoState && window._gmExoState(e) === 'on'); } catch (er) { return false; } };

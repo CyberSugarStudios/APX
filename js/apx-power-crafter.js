@@ -93,6 +93,7 @@ function getBlankPowerDraft() {
         apMod: 'ap4',
         refunds: { minorRestriction: 0, concentration: false, overexertion: false, sacrifice: false, costly: 0 },
         durRev: 2,   // (Step 6's current prices; see apxDurationCost)
+        sumRev: 2,   // (Summon a Creature's current rules; see apxSummonNewRules)
         flavorText: "",
         usageType: 'unlimited', maxCharges: 1, rechargeOn: 5 // GM/companion powers only
     };
@@ -183,9 +184,9 @@ window.pcCalcXP = function(draft) {
             step5Count += count;
         });
     });
-    // Summon a Creature: +15 XP per Tier above 1, for each creature summoned
-    let sumCount = (draft.utility.major || {}).summonCreature || 0;
-    if (sumCount && !pcMythic(draft)) (window.apxSummonSlots ? window.apxSummonSlots(draft) : []).forEach(x => { step5Cost += 15 * Math.max(0, (parseInt(x.tier) || 1) - 1); });   // (each copy: its own Tier)
+    // Summon a Creature: +20 XP per Tier above 1 (+15 on a power built before Playtest 7), for each creature summoned
+    let sumCount = (draft.utility.major || {}).summonCreature || 0, sumXp = window.apxSummonTierXp ? window.apxSummonTierXp(draft) : 15;
+    if (sumCount && !pcMythic(draft)) (window.apxSummonSlots ? window.apxSummonSlots(draft) : []).forEach(x => { step5Cost += sumXp * Math.max(0, (parseInt(x.tier) || 1) - 1); });   // (each copy: its own Tier)
     // Summon a Weapon: +10 XP for each Weapon Property on each summoned weapon
     if (!pcMythic(draft) && window.apxSwXp) step5Cost += window.apxSwXp(draft);
 
@@ -204,7 +205,7 @@ window.pcCalcXP = function(draft) {
 
     let step8Cost = 0;
     step8Cost -= 5 * (draft.refunds.minorRestriction || 0);
-    if (draft.refunds.concentration) step8Cost -= 10;
+    if (draft.refunds.concentration && !(window.apxSummonNeedsConc && window.apxSummonNeedsConc(draft))) step8Cost -= 10;   // (a summon's Concentration is part of it)
     if (draft.refunds.overexertion) step8Cost -= 15;
     if (draft.refunds.sacrifice) step8Cost -= 20;
     if (draft.refunds.costly) step8Cost += draft.refunds.costly;
@@ -346,6 +347,7 @@ window.openPowerCrafterFromGm = function(gp) {
     if (!ATTRIBUTES.includes(d.coreAttr)) d.coreAttr = pcDefaultAttr();
     d.pool = pcDefaultPool();
     d.durRev = 2;   // (a new power of yours: today's Step 6 prices)
+    d.sumRev = 2;   // (and today's Summon a Creature rules)
     pcDraft = d;
     document.getElementById('pcName').value = gp.name || '';
     pcRenderUsageSection();
@@ -564,9 +566,9 @@ function pcSummonBlock() {
     if (t !== null && t < 1) return 'This creature needs to be at least Tier 1 to summon (its summons can\'t be a higher Tier than it).';
     return '';
 }
-// The highest Tier copy i of this power can summon: no higher than the power's own Level (each Tier above 1 adds
-// XP, so a higher Tier can lift the power to the Level it needs), never above Tier 5, and for a creature's own power
-// its Tier
+// The highest Tier copy i of this power can summon: one below the power's own Level, Tier 1 at least (a power built
+// before Playtest 7: its Level; see apxSummonTierCap). Each Tier above 1 adds XP, so a higher Tier can lift the power
+// to the Level it needs. Never above Tier 5, and for a creature's own power its Tier
 const pcSlots = () => window.apxSummonSlots ? window.apxSummonSlots(pcDraft) : [];
 function pcSummonMaxTier(i) {
     i = i || 0;
@@ -574,7 +576,7 @@ function pcSummonMaxTier(i) {
     for (let k = 1; k <= cap; k++) {
         let lv = 1;
         try { let d = Object.assign({}, pcDraft, { summonExtra: Array.isArray(pcDraft.summonExtra) ? pcDraft.summonExtra.map(x => Object.assign({}, x)) : pcDraft.summonExtra }); window.apxSummonSet(d, i, { tier: k }); lv = window.pcCalcXP(d).level; } catch (e) { }
-        if (lv >= k) best = k;
+        if ((window.apxSummonTierCap ? window.apxSummonTierCap(pcDraft, lv) : lv) >= k) best = k;
     }
     return best;
 }
@@ -619,6 +621,7 @@ window.pcPickSummon = function(id, i) {
 window.pcSetSummonTier = function(d, i) {
     i = i || 0;
     let slot = pcSlots()[i]; if (!slot) return;
+    pcDraft.sumRev = 2;   // (a power built before Playtest 7 moves to today's summon rules once its summons change)
     let tier = Math.max(1, Math.min(pcSummonMaxTier(i), (slot.tier || 1) + d));
     window.apxSummonSet(pcDraft, i, { tier });
     // A saved NPC picked to summon: still fine at the new Tier, or it no longer fits
@@ -660,15 +663,19 @@ function pcSummonRows() {
             : '<div class="text-slate-500">' + (pcSummonPickable(i).length ? 'Pick one below, or build' : 'You build') + ' the creature in the NPC Crafter when you save this power.</div>';
         return `
             <div class="flex items-center justify-between bg-slate-950 border border-purple-700/60 rounded px-2 py-1.5 gap-2 ml-3" data-pc-summonslot="${i}">
-                <div class="flex-1 text-[10px] text-purple-200 leading-tight">${many ? `<b class="text-purple-300">#${i + 1}</b> ` : ''}Creature Tier <span class="text-slate-500">(+15 XP per Tier above 1; up to this power's Level${pcSummonOwnerTier() !== null ? ' and this creature\'s own Tier' : ''}: Tier ${max} for now)</span>${who}${pcSummonPickHtml(i)}</div>
+                <div class="flex-1 text-[10px] text-purple-200 leading-tight">${many ? `<b class="text-purple-300">#${i + 1}</b> ` : ''}Creature Tier <span class="text-slate-500">(+${window.apxSummonTierXp ? window.apxSummonTierXp(pcDraft) : 15} XP per Tier above 1; up to ${window.apxSummonNewRules && !window.apxSummonNewRules(pcDraft) ? 'this power\'s Level' : 'one below this power\'s Level (Tier 1 at least)'}${pcSummonOwnerTier() !== null ? ' and this creature\'s own Tier' : ''}: Tier ${max} for now)</span>${who}${pcSummonPickHtml(i)}</div>
                 <div class="flex items-center gap-1 shrink-0">
                     <button onclick="window.pcSetSummonTier(-1, ${i})" class="w-5 h-5 rounded bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">-</button>
                     <span class="w-5 text-center text-xs font-bold text-white">${sl.tier || 1}</span>
                     <button onclick="window.pcSetSummonTier(1, ${i})" ${(sl.tier || 1) >= max ? 'disabled' : ''} class="w-5 h-5 rounded ${(sl.tier || 1) >= max ? 'bg-slate-800 text-slate-600' : 'bg-purple-700 hover:bg-purple-600 text-white'} text-xs font-bold">+</button>
                 </div>
             </div>`;
-    }).join('');
+    }).join('') + (window.apxSummonNewRules && !window.apxSummonNewRules(pcDraft) ? `
+            <div class="ml-3 bg-slate-950 border border-amber-700/60 rounded px-2 py-1.5 text-[10px] text-amber-200 leading-tight" data-pc-sumold>Built under the older summon rules (15 XP per Tier above 1, up to the power's Level, Concentration optional). It keeps them until its summons change.
+                <button onclick="window.pcSummonNewRules()" class="underline text-amber-300 hover:text-white font-bold">Use the new rules</button> <span class="text-slate-500">(20 XP per Tier, up to one below its Level, Concentration required)</span></div>` : '')
+        + `<div class="ml-3 text-[10px] text-slate-500 leading-tight">${window.apxSummonNeedsConc && window.apxSummonNeedsConc(pcDraft) ? 'Needs Concentration (Step 8, which refunds nothing on a summon). You can have one summoning power going at a time, and its creatures leave when it ends.' : ''}</div>`;
 }
+window.pcSummonNewRules = function() { pcDraft.sumRev = 2; pcRenderAll(); };
 // After a player power with Summon a Creature is saved: build (or rebuild) each copy's creature that needs it
 function pcAfterSummonSave(power) {
     if (!power || !((power.draft?.utility?.major || {}).summonCreature > 0)) return;
@@ -706,6 +713,7 @@ window.pcSetUtilityCount = function(tier, key, delta) {
     }
     // Summon a Creature: each copy has its own Tier and creature. A new copy starts like the one before it.
     if (key === 'summonCreature' && next !== cur) {
+        pcDraft.sumRev = 2;   // (today's summon rules: see apxSummonNewRules)
         let slots = window.apxSummonSlots(pcDraft);
         let extra = slots.slice(1).map(x => Object.assign({}, x));
         if (next > cur && cur > 0) for (let k = cur; k < next; k++) { let prev = k === 1 ? slots[0] : extra[k - 2]; extra.push(Object.assign({}, prev)); }
@@ -768,6 +776,7 @@ window.pcSetApCount = function(d) {
     pcRenderAll();
 };
 window.pcToggleRefund = async function(key, checked) {
+    if (key === 'concentration' && !checked && window.apxSummonNeedsConc && window.apxSummonNeedsConc(pcDraft)) { window.APXDice?.notify('A summoning power needs Concentration.', { kind: 'warn' }); pcRenderAll(); return; }
     pcDraft.refunds[key] = checked;
     // Overexertion: who gains the Fatigue (only a power with beneficial Utilities or healing can give it to its target)
     if (key === 'overexertion' && checked) {
@@ -796,6 +805,8 @@ window.pcSetFlavorText = function(val) { pcDraft.flavorText = val; };
 // Rendering
 // ------------------------------------------------------------------
 function pcRenderAll() {
+    // Summon a Creature (today's rules) needs Concentration
+    if (window.apxSummonNeedsConc && window.apxSummonNeedsConc(pcDraft) && pcDraft.refunds && !pcDraft.refunds.concentration) pcDraft.refunds.concentration = true;
     pcRenderPlayerAttr();
     pcRenderStep1();
     pcRenderStep2();
@@ -954,6 +965,14 @@ function pcRulesProblems() {
             }
         }));
     }
+    // Summon a Creature (today's rules): a lasting power (it needs Concentration), its creatures' Tier at most its Level - 1
+    if (window.apxSummonNeedsConc && window.apxSummonNeedsConc(pcDraft) && !pcMythic(pcDraft)) {
+        if ((pcDraft.duration || 'instant') === 'instant') out.push('A summoning power needs Concentration, so it needs a Duration longer than Instant (Step 6).');
+        let lvl = window.pcCalcXP(pcDraft).level, cap = window.apxSummonTierCap(pcDraft, lvl);
+        window.apxSummonSlots(pcDraft).forEach((x, i, all) => { if ((parseInt(x.tier) || 1) > cap) out.push(`${all.length > 1 ? 'Summoned creature #' + (i + 1) : 'The summoned creature'} is Tier ${x.tier}, but a Level ${lvl} power summons up to Tier ${cap} (one below its Level): lower its Tier or add to the power (Step 5).`); });
+    }
+    // Extra weapon damage: 1 die per 2 Power Levels (3 at most), no d12s
+    if (window.apxWpnDmgProblems) out.push(...window.apxWpnDmgProblems(pcDraft, window.pcCalcXP(pcDraft).level));
     // Summon a Weapon: damage dice (1 per Power Level), no healing, properties it qualifies for
     if (window.apxSwProblems) out.push(...window.apxSwProblems(pcDraft, window.pcCalcXP(pcDraft).level));
     // Overexertion on the target: only a power with beneficial Utilities or healing
@@ -1201,7 +1220,12 @@ function pcRenderStep8() {
             </div>
         </div>
     `;
-    let checkboxRows = POWER_REFUNDS.filter(r => r.key !== 'minorRestriction').map(r => `
+    let sumConc = !!(window.apxSummonNeedsConc && window.apxSummonNeedsConc(pcDraft));   // (a summon's Concentration: required, refunds nothing)
+    let checkboxRows = POWER_REFUNDS.filter(r => r.key !== 'minorRestriction').map(r => r.key === 'concentration' && sumConc ? `
+        <label class="flex items-start gap-2 bg-slate-900 border border-slate-700 rounded p-2" data-pc-sumconc>
+            <input type="checkbox" class="mt-1" checked disabled>
+            <div><div class="text-xs font-bold text-slate-200">${r.label} <span class="text-slate-400">[Required by Summon a Creature: refunds nothing]</span></div><div class="text-[10px] text-slate-500 leading-tight">${r.desc}</div></div>
+        </label>` : `
         <label class="flex items-start gap-2 bg-slate-900 border border-slate-700 rounded p-2 cursor-pointer">
             <input type="checkbox" class="mt-1" ${pcDraft.refunds[r.key] ? 'checked' : ''} onchange="window.pcToggleRefund('${r.key}', this.checked)">
             <div><div class="text-xs font-bold text-slate-200">${r.label} <span class="text-emerald-400">[${pcDraft.refunds[r.key] ? pcCostOn(r.cost, x => { x.refunds[r.key] = false; }) : pcCost(r.cost, x => { x.refunds[r.key] = true; })}]</span></div><div class="text-[10px] text-slate-500 leading-tight">${r.desc}</div>${r.key === 'overexertion' && pcDraft.refunds.overexertion ? pcOxWhoRow() : ''}</div>

@@ -11,12 +11,18 @@
     'use strict';
 
     const NOTES = [{
-        version: 'v2026.12.7.2137',
-        released: '2026-12-07T21:37:00',
-        releasedText: 'December 7, 2026 · 9:37 PM',
+        version: 'v2026.12.8.1526',
+        released: '2026-12-08T15:26:00',
+        releasedText: 'December 8, 2026 · 3:26 PM',
         title: 'Playtest 7: Cleaner Combat, Fairer XP',
-        intro: 'Straight from our seventh playtest: INT no longer adds to XP and creatures give less of it, area powers report in one summary (with Luck on the enemy\'s save), the GM can run initiative in any order and track Legendary creatures, grapples use every hand, Exo-Suits overload only on a hit over the Wound Threshold, and a batch of fixes for healing, consumables and the battle map.',
+        intro: 'Straight from our seventh playtest: INT no longer adds to XP and creatures give less of it, area powers report in one summary (with Luck on the enemy\'s save), the GM can run initiative in any order and track Legendary creatures, grapples use every hand, Exo-Suits overload only on a hit over the Wound Threshold, and a batch of fixes for healing, consumables and the battle map, and now a balance pass: summons cost more, need Concentration and come one power at a time, Death Burst grows with its creature\'s Tier, extra weapon damage is capped, and easy fights give less XP.',
         index: [
+            ['Balance (since Playtest 7)', [
+                'Summon a Creature: each Tier above 1 costs 20 XP (was 15), and the creature can be at most one Tier below the power\'s Level. Summoning needs Concentration, one summoning power can be going at a time, and its creatures leave when it ends. Powers built before keep their old rules until they\'re rebuilt.',
+                'Death Burst grows with the creature\'s Tier (d6 at Tiers 0-2 up to d12 at Tier 7+), with 8 dice at most.',
+                'Extra weapon damage from a power: at most 1 die per 2 Power Levels (3 at most), and no d12s.',
+                'Creatures 2+ Tiers below the party\'s Tier give half XP. Summoned creatures and Loyal Companions give no XP.'
+            ]],
             ['XP', [
                 'INT no longer adds to XP from any source, and the Educated and Expertise perks are gone. A character that had them gets that XP back, unspent, the first time it opens (nothing else on it changes).',
                 'Defeated creatures give less XP, by their Threat Tier: 1, 2, 3, 5, 10 and 15 XP for Tiers 0 to 5.'
@@ -40,6 +46,13 @@
             ]]
         ],
         sheet: [
+            ['Balance (since Playtest 7)', [
+                'Summon a Creature: each Tier above 1 costs 20 XP (was 15), and the creature\'s Tier can be at most one below the power\'s Level (Tier 1 at least).',
+                'A summoning power needs Concentration. Step 8 shows it ticked, and on a summon it refunds no XP. You can have one summoning power going at a time (using another ends the first), and when it ends its creatures leave the map and the fight.',
+                'Your summoning powers built before this keep their price and rules, and their creatures stay as they always did. Each shows a free Recraft badge; in the Power Crafter, Use the new rules (Step 5) moves it over.',
+                'Extra weapon damage (the target\'s weapons or fists deal additional damage) buys at most 1 die per 2 Power Levels, rounded up (3 at most), and no d12s. A power built over that still works and shows a free Recraft.',
+                'Summoned creatures no longer take a share of the party\'s combat XP.'
+            ]],
             ['XP & perks', [
                 'INT no longer adds to the XP you\'re granted, and Educated and Expertise are gone: the XP you spent on them is back as unspent XP (your XP Log shows the refund).'
             ]],
@@ -63,6 +76,13 @@
             ]]
         ],
         gm: [
+            ['Balance (since Playtest 7)', [
+                'Party Tier, under the initiative tracker: set the party\'s average Tier and a defeated creature 2 or more Tiers below it gives half XP (the total is rounded down at End Combat). Blank means full XP.',
+                'Summoned creatures and Loyal Companions give no XP when they fall, and summons don\'t take a share at End Combat.',
+                'Summon a Creature (players\' and NPCs\'): 20 XP per Tier above 1, up to one Tier below the power\'s Level, and Concentration required. One summoning power goes at a time, and when it ends (Concentration lost, its time up, ended) its creatures leave the map and the tracker. Powers built before keep the old rules.',
+                'Death Burst: the die grows with the creature\'s Tier (d6 at Tiers 0-2, d8 at 3-4, d10 at 5-6, d12 at 7+), 8 dice at most. The NPC Crafter shows the damage at the creature\'s Tier.',
+                'Extra weapon damage from a power: at most 1 die per 2 Power Levels (3 at most), no d12s.'
+            ]],
             ['XP', [
                 'INT no longer adds to any XP grant, and creature XP is by Threat Tier: 1, 2, 3, 5, 10 and 15 XP for Tiers 0 to 5 (5 more for each Tier above that). Start Session is a flat 5 XP.'
             ]],

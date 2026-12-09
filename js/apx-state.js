@@ -2,7 +2,7 @@
 // APX Character Sheet — Core State & Generic UI Plumbing
 // ============================================================
 // Build version: year.month.day.HHMM (24-hr, update each release)
-window.APX_VERSION = 'v2026.12.7.2137';
+window.APX_VERSION = 'v2026.12.8.1526';
 
         window.state = getInitialState();
 

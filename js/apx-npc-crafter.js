@@ -1328,7 +1328,7 @@ window.companionStatBlock = function() {
     let traitList = c.traits.map(k => NPC_TRAITS.find(t => t.key === k)).filter(Boolean)
         .map(t => (c.traitEnergyTypes || {})[t.key] ? { ...t, label: `${t.label} (${(c.traitEnergyTypes || {})[t.key]})` } : t)
         .map(t => t.chooseEnergy ? { ...t, label: `${t.label} (${(c.traitChoice || {})[t.key] || 'Fire'})` } : t)
-        .map(t => t.tierCalc ? { ...t, tierNote: t.tierCalc(tier) } : t);
+        .map(t => t.tierCalc ? { ...t, tierNote: t.tierCalc(tier, c) } : t);
     let card = p => ({ name: p.name, lvl: p.lvl, ap: p.ap, atk: p.atk, rng: p.rng, dmg: p.dmg, desc: p.desc, usageType: p.usageType, maxCharges: p.maxCharges, rechargeOn: p.rechargeOn, draft: p.draft || null });
     let powerCards = c.powers.filter(p => !p.isLairAction && !p.isAwakened).map(card);
     let lairActionPowerCards = c.powers.filter(p => p.isLairAction && !p.isAwakened).map(card);
@@ -2437,8 +2437,8 @@ window.apxNpcUsePower = async function(key, list, idx, initId) {
             let sg = window.apxSummonGroups(d);
             if (sg.missing) APXDice.notify(`${p.name || 'This power'} summons ${sg.missing > 1 ? sg.missing + ' creatures that haven\'t' : 'a creature that hasn\'t'} been built yet: edit the power in the NPC Crafter.`, { kind: 'warn', open: true });
             if (sg.groups.length) window.apxOnRollEvent?.({ id: 'pw' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: 'power', label: p.name || 'Power', companion: true,
-                text: `${whoPub} uses ${p.name || 'a power'}.`, summon: { groups: sg.groups, npc: sg.groups[0].npc, count: sg.groups[0].count, tier: sg.groups[0].tier, power: p.name || 'Power' } });
-        } else if (typeof window._gmSpawnNpcSummon === 'function') window._gmSpawnNpcSummon(actor, p);
+                text: `${whoPub} uses ${p.name || 'a power'}.`, summon: { groups: sg.groups, npc: sg.groups[0].npc, count: sg.groups[0].count, tier: sg.groups[0].tier, power: p.name || 'Power', pi: inst && inst.summon ? inst.id : undefined } });
+        } else if (typeof window._gmSpawnNpcSummon === 'function') window._gmSpawnNpcSummon(actor, p, inst && inst.summon ? inst.id : null);
     }
     // Martial Improvement: the power rides one of the creature's own attacks (that attack's bonus, its
     // damage plus the power's). With no weapon left to use, it's a Power Attack.

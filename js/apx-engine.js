@@ -2593,6 +2593,7 @@
             // (each copy of the utility its own creature and Tier: one group per different creature)
             let sg = sumN && window.apxSummonGroups ? window.apxSummonGroups(p.draft) : { groups: [], missing: 0 };
             let summon = sg.groups.length ? Object.assign({ groups: sg.groups, power: name }, { npc: sg.groups[0].npc, count: sg.groups[0].count, tier: sg.groups[0].tier }) : null;
+            if (summon && inst && inst.summon) summon.pi = inst.id;   // (today's rules: its creatures leave when the power ends)
             if (sumN && sg.missing) APXDice.notify(`${name} summons ${sg.missing > 1 ? sg.missing + ' creatures that haven\'t' : 'a creature that hasn\'t'} been built yet: use Build Summoned Creature on the power.`, { kind: 'warn', open: true });
             // A Summon power with a range: with your battle map open, place each creature within it (else they appear next to you)
             if (summon && !chan && window._pwAreaMap && window.APXBattle && APXBattle.placeArea) {
@@ -3046,6 +3047,13 @@
             if (a.ox) { a.oxWho = o.oxWho || 'self'; if (o.oxTo) a.oxTo = o.oxTo; if (o.oxSelf) a.oxSelf = true; if (/^comp:/.test(String(key)) && a.oxWho !== 'target') a.oxComp = true; }
             if (play.invisible && !play.harmful && !play.dmg) a.invisibleOnly = true;
             if (o.on && o.on.length) a.on = o.on.slice(0, 6);   // (who it's on, to tell two uses of it apart)
+            // Summon a Creature (today's rules): one summoning power going at a time (yours, and your companion's own), so a
+            // new one ends the last (its creatures leave with it)
+            if (window.apxSummonNeedsConc && window.apxSummonNeedsConc(d)) {
+                a.summon = true;
+                let comp = /^comp:/.test(a.key);
+                (st.activePowers || []).filter(x => x.summon && /^comp:/.test(String(x.key)) === comp).forEach(x => window.apxEndActivePower(x.id, 'a new summon'));
+            }
             st.activePowers = (st.activePowers || []).concat([a]);
             return a;
         };

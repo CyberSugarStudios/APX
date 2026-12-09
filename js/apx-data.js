@@ -180,12 +180,18 @@
         // fixed one already defined elsewhere in this data file.
         const NPC_ENERGY_TYPES = ["Fire", "Cold", "Electric", "Acid", "Poison", "Sonic", "Radiation", "Force", "Psychic"]; // the rulebook's Energy Damage types (Ch.1 / Resistances)
 
+        // Death Burst's die by the creature's Tier (Playtest 7)
+        window.apxDeathBurstDie = t => (t = parseInt(t) || 0) >= 7 ? 'd12' : t >= 5 ? 'd10' : t >= 3 ? 'd8' : 'd6';
         const NPC_TRAITS = [
             { key: "quantumlocked", label: "Quantum Locked", tp: -4, desc: "While seen by a conscious hostile creature, turns to stone/phases out: immune to damage/conditions, Speed 0, no AP." },
             { key: "tricky", label: "Tricky", tp: 2, desc: "Movement doesn't provoke attacks of opportunity." },
             { key: "ambusher", label: "Ambusher", tp: 2, desc: "Advantage on attacks against Surprised creatures and on AGI (Stealth) checks." },
             { key: "packtactics", label: "Pack Tactics", tp: 2, desc: "Advantage on attack rolls with a conscious ally within 1 square of the target." },
-            { key: "deathburst", chooseEnergy: true, label: "Death Burst", tp: 2, desc: "On 0 HP, explodes: creatures within 2 sq make an AGI save (DC 10+X) or take Xd6 chosen Energy damage (X = Tier, min 1, + innate weapon dice).", tierCalc: (tier) => { let x = Math.max(1, tier); return `At Tier ${tier}: ${x}d6 (+ innate weapon dice) damage, DC ${10 + x} AGI save.`; } },
+            { key: "deathburst", chooseEnergy: true, label: "Death Burst", tp: 2, desc: "On 0 HP, explodes: creatures within 2 sq make an AGI save (DC 10+X) or take X dice of chosen Energy damage (X = Tier, min 1, + innate weapon dice; at most 8 dice). The die grows with its Tier: d6 at Tiers 0-2, d8 at 3-4, d10 at 5-6, d12 at 7+.", tierCalc: (tier, c) => {
+                // (Playtest 7: a bigger die at higher Tiers instead of ever more d6s, and never more than 8 dice)
+                let inn = Math.max(0, ...((c && c.innateWeapons) || []).map(w => { let d = typeof NPC_DIE_STEPS !== 'undefined' && typeof parseDieStep === 'function' ? parseDieStep(NPC_DIE_STEPS[w.dieStepIndex || 0]) : null; return (d ? d.count : 1) + (w.extraDice || 0); }));
+                let x = Math.max(1, tier) + inn, n = Math.min(8, x), die = window.apxDeathBurstDie(tier);
+                return `At Tier ${tier}: ${n}${die} damage${x > 8 ? ' (8 dice at most)' : ''}, DC ${10 + x} AGI save (X = ${Math.max(1, tier)}${inn ? ` + ${inn} innate weapon dice` : ''}).`; } },
             { key: "maul", label: "Maul", tp: 2, desc: "Deals an additional die of damage to a creature it has grappled with the same innate weapon." },
             { key: "energyblood", chooseEnergy: true, label: "Energy Blood", tp: 2, desc: "Melee attackers within 1 sq make an AGI save (DC 10+X) or take Xd6 Energy damage (X = Tier, min 1); a mundane weapon used also takes this damage.", tierCalc: (tier) => { let x = Math.max(1, tier); return `At Tier ${tier}: ${x}d6 damage, DC ${10 + x} AGI save.`; } },
             { key: "vampiric", label: "Vampiric", tp: 3, desc: "Regains HP equal to half the damage dealt (rounded down) with innate melee weapons." },
@@ -663,7 +669,7 @@
                 { key: "teleport10", label: "Teleport yourself or a willing target up to 10 squares (teleporting doesn't provoke Attacks of Opportunity).", cost: 15, rep: true },
                 { key: "flySpeed", label: "Target gains a Fly Speed equal to their base walking speed.", cost: 15 },
                 { key: "summonWeapon", label: "Summon a magical/hard-light/psychic weapon; use Power Attribute for atk/dmg (max 1 die per Power Level).", cost: 15, rep: true },
-                { key: "weaponDmgAdd", label: "The target's weapons or fists deal additional damage. Damage purchased in Step 4 determines the amount and type of additional damage dealt instead of dealing that damage when you use the Power.", cost: 15 },
+                { key: "weaponDmgAdd", label: "The target's weapons or fists deal additional damage. Damage purchased in Step 4 determines the amount and type of additional damage dealt instead of dealing that damage when you use the Power (at most 1 die per 2 Power Levels, rounded up, 3 dice at most, and no d12s).", cost: 15 },
                 { key: "illusion", label: "Create an illusion or hologram to attempt to deceive.", cost: 15 },
                 { key: "wall", label: "Create a solid or hazardous wall up to 4 squares long and 1 square thick. If the wall is hazardous, damage dice purchased in Step 4 determines how much damage a creature attempting to pass through a hazardous wall takes.", cost: 15, rep: true },
                 { key: "drEr2", label: "Increase the target's DR or ER by 2 for the duration.", cost: 15, rep: true },
@@ -691,7 +697,7 @@
                 { key: "memory", label: "Alter, erase, read, or implant a memory in the target's mind.", cost: 30 },
                 { key: "ethereal", label: "Turn the target Ethereal/Intangible -- passes through objects, immune to non-Energy damage.", cost: 30 },
                 { key: "dmgImmunity", label: "Grant the target complete immunity to one specific damage type.", cost: 30 },
-                { key: "summonCreature", label: "Summon a creature (NPC Tier 1) to fight under your control; +15 XP per additional Tier, up to a Tier equal to this power's Level. It acts immediately after you in Initiative.", cost: 30, rep: true }
+                { key: "summonCreature", label: "Summon a creature (NPC Tier 1) to fight under your control; +20 XP per additional Tier, up to a Tier one below this power's Level (Tier 1 at least). It needs Concentration (Step 8, refunding nothing on this power), you can have one summoning power going at a time, and it acts immediately after you in Initiative.", cost: 30, rep: true }
             ],
             master: [
                 { key: "massTeleport", label: "Teleport yourself and any number of willing creatures to a known/visible location.", cost: 50 },
@@ -989,6 +995,28 @@
             }
             return out;
         }
+        // The target's weapons deal additional damage (weaponDmgAdd, Playtest 7): Step 4 buys at most 1 die per 2 Power Levels
+        // (rounded up), 3 at most, and no d12s. (A power built over that still works; it's flagged to rebuild, free.)
+        window.apxWpnDmgCap = lvl => Math.min(3, Math.ceil(Math.max(1, parseInt(lvl) || 1) / 2));
+        window.apxWpnDmgProblems = function (d, level) {
+            if (!d || !((((d.utility || {}).moderate || {}).weaponDmgAdd || ((d.utility || {}).minor || {}).weaponDmgAdd || 0) > 0) || d.isHealing) return [];
+            let dm = d.dmg || {}, n = ['d4', 'd6', 'd8', 'd10', 'd12'].reduce((t, k) => t + (parseInt(dm[k]) || 0), 0), cap = window.apxWpnDmgCap(level), out = [];
+            if (n > cap) out.push(`Extra weapon damage: at most 1 die per 2 Power Levels, rounded up (Level ${level || 1}: ${cap} ${cap === 1 ? 'die' : 'dice'}, 3 at most). It has ${n}: remove ${n - cap} in Step 4.`);
+            if ((parseInt(dm.d12) || 0) > 0) out.push('Extra weapon damage can\'t use d12s: pick a smaller die in Step 4.');
+            return out;
+        };
+        // Summon a Creature (Playtest 7): a power crafted from now on (sumRev 2 on its draft) pays 20 XP per Tier above 1
+        // (was 15), its creatures' Tier is at most its Level - 1 (Tier 1 at least, was its Level), and it needs Concentration,
+        // which is part of the summon (Step 8 refunds nothing for it). One summoning power can be going at a time, and its
+        // creatures leave when it ends. A power built before (no sumRev) keeps the price, Tier and Step 8 refund it was built
+        // with, and its creatures stay as they always did, until its summons are changed in the Power Crafter.
+        const apxSummonNewRules = d => !!(d && d.sumRev >= 2);
+        const apxSummonNeedsConc = d => apxSummonNewRules(d) && (((d.utility || {}).major || {}).summonCreature || 0) > 0;
+        window.apxSummonNewRules = apxSummonNewRules;
+        window.apxSummonNeedsConc = apxSummonNeedsConc;
+        window.apxSummonTierXp = d => apxSummonNewRules(d) ? 20 : 15;
+        // The highest Tier a power of this Level can summon
+        window.apxSummonTierCap = (d, lvl) => Math.max(1, (parseInt(lvl) || 1) - (apxSummonNewRules(d) ? 1 : 0));
         // Change copy i (0 = the first) of a draft's summons
         function apxSummonSet(d, i, patch) {
             if (!d) return;

@@ -2961,16 +2961,36 @@ window._gmRestoreCombat = function(json) {
     return true;
 };
 
+// The party's average Tier, as the GM sets it on the tracker (null: not set, every creature gives full XP)
+function _gmPartyTier() { let v = parseInt((typeof _wNotes !== 'undefined' && _wNotes) ? _wNotes.partyTier : window._gmPartyTierFb); return isNaN(v) ? null : Math.max(0, v); }
+window._gmPartyTier = _gmPartyTier;
+window.gmSetPartyTier = function(v) {
+    let n = parseInt(v); n = isNaN(n) ? null : Math.max(0, n);
+    if (typeof _wNotes !== 'undefined' && _wNotes) _wNotes.partyTier = n; else window._gmPartyTierFb = n;
+    if (typeof window.saveWorldNotes === 'function') window.saveWorldNotes();
+    window.renderInitiativeTracker && window.renderInitiativeTracker();
+};
+// Summoned creatures and Loyal Companions give no XP when they're defeated (Playtest 7)
+function _gmNoXp(entry) {
+    if (!entry) return true;
+    if (entry.companionOf || entry.summoned || entry.summonOf || entry.summonOfEntry || entry.summonUid) return true;
+    let n = entry.sourceNpcId && (window.gmNpcs || []).find(x => x.id === entry.sourceNpcId);
+    return !!(n && (n.summonOf || String(n.id).startsWith('sum_') || (n.npc && n.npc.isSummon)));
+}
 // XP for defeating an initiative entry: from its stat block's current Tier (so older
 // combats pick up XP table changes); quick-add NPCs keep their stored value (0).
+// A creature 2 or more Tiers below the party's Tier gives half (the total is rounded down when it's paid out).
 window._gmEntryXp = function(entry) {
     if (!entry || entry.faction === 'player') return 0;
+    if (_gmNoXp(entry)) return 0;
     let n = entry.sourceNpcId && (window.gmNpcs || []).find(x => x.id === entry.sourceNpcId);
     if (n && window.npcXpForTier) {
-        let xp = window.npcXpForTier(npcTierForTP(n.npc.gmTpBudget || 0).tier);
+        let tier = npcTierForTP(n.npc.gmTpBudget || 0).tier;
+        let xp = window.npcXpForTier(tier);
         if (n.npc.mythicAwakening) xp *= 2;   // Mythic Awakening: the party fights it twice
         entry.tpValue = xp;
-        return xp;
+        let pt = _gmPartyTier();
+        return pt != null && tier <= pt - 2 ? xp / 2 : xp;
     }
     return entry.tpValue || 0;
 };
@@ -4101,10 +4121,10 @@ window.endCombat = async function(force) {
     // XP is split evenly between EVERY survivor on the party's side: players and allies.
     // Anyone still in the tracker is alive (the dead are removed), including players
     // who are bleeding out. Allies take a share but, being NPCs, their share isn't paid out.
-    let survivors = window.gmInitiative.filter(e => (e.faction === 'player' || e.faction === 'ally') && !e.companionOf);   // Loyal Companions don't take a share
+    let survivors = window.gmInitiative.filter(e => (e.faction === 'player' || e.faction === 'ally') && !e.companionOf && !e.summoned && !e.summonOf && !e.summonOfEntry);   // Loyal Companions and summoned creatures don't take a share
     let players   = survivors.filter(e => e.faction === 'player');
     let allyCount = survivors.length - players.length;
-    let totalXp = window.gmPendingXp;
+    let totalXp = Math.floor(window.gmPendingXp || 0);   // (half XP for a creature well below the party's Tier can leave a half)
     let perPlayer = survivors.length > 0 ? Math.floor(totalXp / survivors.length) : 0;
     let split = `${players.length} player${players.length===1?'':'s'}${allyCount ? ` + ${allyCount} all${allyCount===1?'y':'ies'}` : ''}`;
     let message = survivors.length > 0
@@ -5346,7 +5366,9 @@ window.renderInitiativeTracker = function() {
     let roundTurnEl = document.getElementById('initiativeRoundTurn');
     if (roundTurnEl) roundTurnEl.innerText = window.gmCombatStarted ? `Round ${window.gmRoundNumber} -- Turn ${window.gmTurnNumber}` : 'Combat not started';
     let xpEl = document.getElementById('pendingXpDisplay');
-    if (xpEl) xpEl.innerText = window.gmPendingXp > 0 ? `Pending XP from defeated foes: ${window.gmPendingXp}` : '';
+    if (xpEl) xpEl.innerText = window.gmPendingXp > 0 ? `Pending XP from defeated foes: ${Math.floor(window.gmPendingXp)}` : '';
+    let ptEl = document.getElementById('gmPartyTier');
+    if (ptEl && document.activeElement !== ptEl) { let pt = _gmPartyTier(); ptEl.value = pt == null ? '' : pt; }
     let lairWrap = document.getElementById('inLairToggleWrap');
     if (lairWrap) {
         lairWrap.classList.toggle('hidden', !window.gmLairSharedTraitKey);

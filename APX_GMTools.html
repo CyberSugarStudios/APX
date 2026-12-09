@@ -448,8 +448,8 @@
 .text-yellow-500\/50 { color: color-mix(in srgb, var(--c-yellow-dk) 50%, transparent) !important; }
                 .apx-tb-btn:hover { filter: brightness(1.18); }
             </style>
-    <link rel="stylesheet" href="css/apx-themes.css?v=202612072137">
-    <link rel="stylesheet" href="css/tailwind.css?v=202612072137">
+    <link rel="stylesheet" href="css/apx-themes.css?v=202612081526">
+    <link rel="stylesheet" href="css/tailwind.css?v=202612081526">
 </head>
 <body class="text-slate-200 min-h-screen">
     <div id="apxAuthBar" class="fixed top-2 right-3 z-[100] text-[10px]"></div>
@@ -524,6 +524,11 @@
                 </div>
                 <div id="initiativeTrackerBody" class="max-h-[40vh] overflow-y-auto pr-1 space-y-1.5 mb-2"><!-- JS injected --></div>
                 <div id="pendingXpDisplay" class="text-[10px] text-amber-400 font-bold mb-1"></div>
+                <div class="flex items-center gap-1 mb-1 text-[10px] text-slate-400" title="The party's average Tier, as you judge it. A defeated creature 2 or more Tiers below it gives half XP. Leave it blank to give full XP for every creature. Summoned creatures and Loyal Companions never give XP.">
+                    <label for="gmPartyTier" class="font-bold whitespace-nowrap">Party Tier</label>
+                    <input id="gmPartyTier" type="number" min="0" placeholder="–" onchange="window.gmSetPartyTier(this.value)" class="w-12 bg-slate-800 border border-slate-600 rounded text-center text-[10px] py-0">
+                    <span class="text-slate-500 leading-tight">Foes 2+ Tiers below it give half XP</span>
+                </div>
                 <div class="flex flex-wrap gap-1">
                     <button onclick="window.startCombat()" class="px-2 py-1.5 rounded bg-amber-700 hover:bg-amber-600 text-white text-[10px] font-bold flex-1">Start Combat</button>
                     <button onclick="window.prevInitiativeTurn()" class="px-2 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold flex-1">Prev Turn</button>
@@ -1545,45 +1550,45 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
 
 
-    <script src="js/apx-dialogs.js?v=202612072137"></script>
-    <script src="js/apx-patch-notes.js?v=202612072137"></script>
-    <script src="js/apx-dice.js?v=202612072137"></script>
-    <script src="js/apx-data.js?v=202612072137"></script>
-    <script src="js/apx-item-effects.js?v=202612072137"></script>
-    <script src="js/apx-exo.js?v=202612072137"></script>
-    <script src="js/apx-perks-db.js?v=202612072137"></script>
-    <script src="js/apx-migrations.js?v=202612072137"></script>
-    <script src="js/apx-state.js?v=202612072137"></script>
-    <script src="js/apx-craft-shared.js?v=202612072137"></script>
-    <script src="js/apx-armor-forge.js?v=202612072137"></script>
-    <script src="js/apx-weapon-forge.js?v=202612072137"></script>
-    <script src="js/apx-consumable-crafter.js?v=202612072137"></script>
-    <script src="js/apx-perks-ui.js?v=202612072137"></script>
-    <script src="js/apx-power-crafter.js?v=202612072137"></script>
-    <script src="js/apx-summon-weapon.js?v=202612072137"></script>
-    <script src="js/apx-power-fx.js?v=202612072137"></script>
-    <script src="js/apx-power-world.js?v=202612072137"></script>
-    <script src="js/apx-power-world-gm.js?v=202612072137"></script>
-    <script src="js/apx-npc-crafter.js?v=202612072137"></script>
-    <script src="js/apx-creature-actions.js?v=202612072137"></script>
-    <script src="js/apx-inventory-ui.js?v=202612072137"></script>
-    <script src="js/apx-ancestry-wizard.js?v=202612072137"></script>
-    <script src="js/apx-gm-screen.js?v=202612072137"></script>
-    <script src="js/apx-seal.js?v=202612072137"></script>
-    <script src="js/apx-loot-maker.js?v=202612072137"></script>
-    <script src="js/apx-library.js?v=202612072137"></script>
-    <script src="js/apx-gm-content.js?v=202612072137"></script>
-    <script src="js/apx-gmtools-main.js?v=202612072137"></script>
+    <script src="js/apx-dialogs.js?v=202612081526"></script>
+    <script src="js/apx-patch-notes.js?v=202612081526"></script>
+    <script src="js/apx-dice.js?v=202612081526"></script>
+    <script src="js/apx-data.js?v=202612081526"></script>
+    <script src="js/apx-item-effects.js?v=202612081526"></script>
+    <script src="js/apx-exo.js?v=202612081526"></script>
+    <script src="js/apx-perks-db.js?v=202612081526"></script>
+    <script src="js/apx-migrations.js?v=202612081526"></script>
+    <script src="js/apx-state.js?v=202612081526"></script>
+    <script src="js/apx-craft-shared.js?v=202612081526"></script>
+    <script src="js/apx-armor-forge.js?v=202612081526"></script>
+    <script src="js/apx-weapon-forge.js?v=202612081526"></script>
+    <script src="js/apx-consumable-crafter.js?v=202612081526"></script>
+    <script src="js/apx-perks-ui.js?v=202612081526"></script>
+    <script src="js/apx-power-crafter.js?v=202612081526"></script>
+    <script src="js/apx-summon-weapon.js?v=202612081526"></script>
+    <script src="js/apx-power-fx.js?v=202612081526"></script>
+    <script src="js/apx-power-world.js?v=202612081526"></script>
+    <script src="js/apx-power-world-gm.js?v=202612081526"></script>
+    <script src="js/apx-npc-crafter.js?v=202612081526"></script>
+    <script src="js/apx-creature-actions.js?v=202612081526"></script>
+    <script src="js/apx-inventory-ui.js?v=202612081526"></script>
+    <script src="js/apx-ancestry-wizard.js?v=202612081526"></script>
+    <script src="js/apx-gm-screen.js?v=202612081526"></script>
+    <script src="js/apx-seal.js?v=202612081526"></script>
+    <script src="js/apx-loot-maker.js?v=202612081526"></script>
+    <script src="js/apx-library.js?v=202612081526"></script>
+    <script src="js/apx-gm-content.js?v=202612081526"></script>
+    <script src="js/apx-gmtools-main.js?v=202612081526"></script>
 
     <!-- Firebase (cloud sync) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-    <script src="js/firebase-config.js?v=202612072137"></script>
-    <script src="js/apx-firebase.js?v=202612072137"></script>
-    <script src="js/apx-battlemap.js?v=202612072137"></script>
-    <script src="js/apx-fog.js?v=202612072137"></script>
-    <script src="js/apx-map-tiles.js?v=202612072137"></script>
+    <script src="js/firebase-config.js?v=202612081526"></script>
+    <script src="js/apx-firebase.js?v=202612081526"></script>
+    <script src="js/apx-battlemap.js?v=202612081526"></script>
+    <script src="js/apx-fog.js?v=202612081526"></script>
+    <script src="js/apx-map-tiles.js?v=202612081526"></script>
     <script>
     // Auto-save GM races to Firestore whenever they change
     window.onApxAuthReady = async function(user) {
@@ -1729,6 +1734,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 loot:            priv.loot || [],
                 lootDefeated:    priv.lootDefeated || 0,
                 lootTier:        priv.lootTier ?? 1,         // the highest Tier among them (Currency loot)
+                partyTier:       priv.partyTier ?? null,     // the party's average Tier (XP pacing: apx-gm-screen.js _gmPartyTier)
                 combatJson:      priv.combatJson || null,   // a fight left mid-combat
                 bastionGm:       priv.bastionGm || {},      // your private Bastion notes (js/apx-bastion.js)
                 partyChars:      priv.partyChars || {},     // each player's character in this world (a new one in their place: apx-gm-screen.js _gmCharSwapCheck)
@@ -1895,6 +1901,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         loot: (w.notesV2.loot || []).slice(0, 200),
                         lootDefeated: w.notesV2.lootDefeated || 0,
                         lootTier: w.notesV2.lootTier ?? 1,
+                        partyTier: w.notesV2.partyTier ?? null,
                         combatJson: w.notesV2.combatJson || null,
                         bastionGm: w.notesV2.bastionGm || {},
                         settings: w.notesV2.settings || window.apxDefaultWorldSettings(),
@@ -5438,6 +5445,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     color: o.faction === 'enemy' ? '#d97706' : '#16a34a', size, gridX:free.gridX, gridY:free.gridY, worldNpcId:null, playerUid:null, initiativeId:null,
                     revealed: o.faction === 'enemy' ? (me.revealed !== false) : true, faction: o.faction || 'ally', summonOf: o.summonOf || null, statBlockId: id, portrait: npc.tokenImg || npc.portrait || ''};
                 if (o.ownerUid) tok.ownerUid = o.ownerUid;   // its summoner (a player) moves it, like a Loyal Companion
+                if (o.pi) tok.summonPi = o.pi;               // (today's rules: it leaves when its power ends)
                 map.battleTokens.push(tok);
             }
             if (owner && typeof window.addToInitiative === 'function') {
@@ -5448,6 +5456,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     en.summoned = true; en.ap = 3; en.apCur = window.gmCombatStarted ? 0 : 3; en.tpValue = 0;
                     en.baseInitiative = owner.baseInitiative;
                     if (o.ownerUid) en.summonUid = o.ownerUid;
+                    if (o.pi) en.summonPi = o.pi;
                     // Mid-fight: it acts right after its summoner (after the summoner's companion and earlier summons)
                     if (window.gmCombatStarted) {
                         let list = window.gmInitiative, at0 = list.indexOf(en);
@@ -5475,6 +5484,27 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof gmLog === 'function') gmLog({ id: o.logId, text: `${o.ownerName} summons ${what}${where}.`, kind: 'info', force: true, gmOnly: o.faction === 'enemy' && !map });
         if (window.APXDice && APXDice.notify && o.summonOf) APXDice.notify(`${o.ownerName} summoned ${what}${where}.`, { kind: 'note', open: true });
     };
+    // Summon a Creature (today's rules): the power that called them ended (Concentration lost, its time up, ended, a new
+    // summon), so its creatures leave the fight and the map. True when any did.
+    window._gmDismissSummons = function(pi, why) {
+        if (!pi) return false;
+        let names = [];
+        (window.gmInitiative||[]).filter(e => e.summonPi === pi).forEach(e => { names.push(e.name || 'A summoned creature'); window.removeFromInitiative(e.id); });
+        let any = names.length > 0;
+        (_wNotes.otherMaps||[]).forEach(m => {
+            let gone = (m.battleTokens||[]).filter(t => t.summonPi === pi);
+            if (!gone.length) return;
+            any = true;
+            gone.forEach(t => { if (!names.length) names.push(t.name || 'A summoned creature'); });
+            m.battleTokens = m.battleTokens.filter(t => t.summonPi !== pi);
+            if (document.getElementById('omWin_'+m.id) && typeof _btRenderTokens === 'function') _btRenderTokens(m.id, 'omWin_'+m.id);
+        });
+        if (!any) return false;
+        let uniq = [...new Set(names)];
+        if (typeof gmLog === 'function') gmLog({ text: `${uniq.join(', ')} ${names.length > 1 ? 'leave' : 'leaves'}: the power that summoned ${names.length > 1 ? 'them' : 'it'} ended${why ? ' (' + why + ')' : ''}.`, kind: 'info', force: true });
+        if (typeof saveWorldNotes === 'function') saveWorldNotes();
+        return true;
+    };
     // A player's (or their Loyal Companion's) Summon a Creature power
     window._gmSpawnSummon = function(uid, ev) {
         let sm = ev.summon; if (!sm || !sm.npc) return;
@@ -5484,18 +5514,18 @@ document.addEventListener('DOMContentLoaded', () => {
         let ownerName = comp ? (ownerEntry?.name || pm?.state?.companion?.name || 'A companion') : (pm?.summary?.name || ev.who || 'A player');
         // (a power whose copies summon different creatures: each group its own stat block, the first under the power's own id)
         let groups = Array.isArray(sm.groups) && sm.groups.length ? sm.groups : [{ npc: sm.npc, count: sm.count }];
-        groups.forEach((g, gi) => window._gmSpawnSummonCore({ ownerEntry, ownerName, summonOf: comp ? null : uid, ownerUid: uid, spots: g.spots || null, spotMap: sm.mapId || null, key: (comp ? 'c_' : '') + uid + (gi ? '_' + gi : ''), faction: 'ally', npc: g.npc, count: g.count, power: sm.power, logId: 'sum_' + ev.id + (gi ? '_' + gi : ''),
+        groups.forEach((g, gi) => window._gmSpawnSummonCore({ ownerEntry, ownerName, summonOf: comp ? null : uid, ownerUid: uid, spots: g.spots || null, spotMap: sm.mapId || null, pi: sm.pi || null, key: (comp ? 'c_' : '') + uid + (gi ? '_' + gi : ''), faction: 'ally', npc: g.npc, count: g.count, power: sm.power, logId: 'sum_' + ev.id + (gi ? '_' + gi : ''),
             ownerTok: m => (m.battleTokens||[]).find(t => t.type === (comp ? 'companion' : 'player') && t.playerUid === uid) }));
     };
     // An NPC in the tracker uses its Summon a Creature power: same faction, next to it
-    window._gmSpawnNpcSummon = function(ownerEntry, power) {
+    window._gmSpawnNpcSummon = function(ownerEntry, power, pi) {
         let d = power && power.draft, n = d && d.utility && d.utility.major && d.utility.major.summonCreature;
         if (!n) return false;
         let sg = window.apxSummonGroups ? window.apxSummonGroups(d) : { groups: d.summonNpc ? [{ npc: d.summonNpc, count: n }] : [], missing: d.summonNpc ? 0 : n };
         if (sg.missing && window.APXDice && APXDice.notify) APXDice.notify(`${power.name}: ${sg.missing > 1 ? sg.missing + ' of its summoned creatures haven\'t' : 'its summoned creature hasn\'t'} been built yet (edit the power in the NPC Crafter).`, { kind: 'warn', open: true });
         let base = 'n_' + (ownerEntry ? ownerEntry.sourceNpcId || ownerEntry.id : 'npc'), stamp = Date.now().toString(36);
         sg.groups.forEach((g, gi) => window._gmSpawnSummonCore({ ownerEntry, ownerName: ownerEntry ? ownerEntry.name : 'An NPC', key: base + (gi ? '_' + gi : ''), faction: ownerEntry ? ownerEntry.faction : 'enemy',
-            npc: g.npc, count: g.count, power: power.name, logId: 'sumn_' + stamp + (gi ? '_' + gi : ''),
+            npc: g.npc, count: g.count, power: power.name, logId: 'sumn_' + stamp + (gi ? '_' + gi : ''), pi: pi || null,
             ownerTok: m => ownerEntry ? (m.battleTokens||[]).find(t => t.initiativeId === ownerEntry.id) : null }));
         return true;
     };
@@ -7263,9 +7293,9 @@ document.addEventListener('DOMContentLoaded', () => {
         </script>
     <div id="floatingWindowContainer"></div>
 
-    <script src="js/apx-chat.js?v=202612072137"></script>
-    <script src="js/apx-bastion.js?v=202612072137"></script>
-    <script src="js/apx-extras.js?v=202612072137"></script>
-    <script src="js/apx-theme-light.js?v=202612072137"></script>
+    <script src="js/apx-chat.js?v=202612081526"></script>
+    <script src="js/apx-bastion.js?v=202612081526"></script>
+    <script src="js/apx-extras.js?v=202612081526"></script>
+    <script src="js/apx-theme-light.js?v=202612081526"></script>
 </body>
 </html>

@@ -90,6 +90,15 @@
             { id: 'invisible2ap', test: d => ((((d.utility || {}).major || {}).invisible) || 0) > 0,
               text: 'Turn the target Invisible changed: it lasts for the power\'s duration, and each time the target takes a hostile action (an attack, a power that harms, a maneuver against a creature) they spend 2 AP to stay Invisible, or the power ends. There\'s no Concentration check any more, and it doesn\'t need the Concentration refund: rebuild it (free) to take Concentration off if you only had it for this.' }
         ],
+        // Playtest 7: Summon a Creature costs 20 XP per Tier above 1 (was 15), summons up to one Tier below the power's
+        // Level, needs Concentration (refunding nothing on a summon), and one summoning power goes at a time. Extra weapon
+        // damage buys at most 1 die per 2 Power Levels (3 at most), no d12s. Older powers keep working as they are.
+        14: [
+            { id: 'summonP7', test: d => ((((d.utility || {}).major || {}).summonCreature) || 0) > 0 && !(window.apxSummonNewRules && window.apxSummonNewRules(d)),
+              text: 'Summon a Creature changed: each Tier above 1 is 20 XP (was 15), the creature can be at most one Tier below the power\'s Level (Tier 1 at least), it needs Concentration (which refunds nothing on a summon), you can have one summoning power going at a time, and its creatures leave when it ends. This power keeps the old rules as it is. To move it to the new ones, rebuild it (free) and press "Use the new rules" in Step 5.' },
+            { id: 'wpnDmgCap', test: d => !!window.apxWpnDmgProblems && typeof window.pcCalcXP === 'function' && window.apxWpnDmgProblems(d, window.pcCalcXP(d).level).length > 0,
+              text: 'Extra weapon damage (the target\'s weapons or fists deal additional damage) now buys at most 1 die per 2 Power Levels, rounded up (3 at most), and no d12s. This power still works as it is; rebuild it (free) to bring its Step 4 dice in line.' }
+        ],
         // Saving throws name their Core Attribute; lasting effects get an Escape Save the target can pass
         3: ['save', 'cond', 'escape', 'actionInt'].map(k => ({
             id: 'powerSaves_' + k,
